@@ -1,0 +1,407 @@
+@import "tailwindcss";
+
+/* ==============================
+   DESIGN TOKENS
+================================ */
+:root {
+  --background: #080d1c;
+  --foreground: #f4f5ff;
+  --muted: #9ca9c3;
+  --glass: rgba(23, 32, 57, 0.55);
+  --glass-hover: rgba(40, 49, 81, 0.65);
+  --border: rgba(255, 255, 255, 0.10);
+  --highlight: rgba(255, 255, 255, 0.08);
+  --primary: #a78bfa;
+  --primary-soft: rgba(139, 92, 246, 0.15);
+  --track: rgba(148, 163, 184, 0.15);
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+/* ==============================
+   BASE STYLES
+================================ */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, Arial, Helvetica, sans-serif;
+  background: #080d1c;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+button,
+input,
+select {
+  outline-offset: 4px;
+}
+
+::selection {
+  background: #8b5cf6;
+  color: white;
+}
+
+/* ==============================
+   APPLICATION BACKGROUND
+================================ */
+.app-shell {
+  min-height: 100vh;
+  color: var(--foreground);
+  background:
+    radial-gradient(
+      ellipse at 5% 0%,
+      rgba(109, 40, 217, 0.26),
+      transparent 45%
+    ),
+    radial-gradient(
+      ellipse at 100% 35%,
+      rgba(14, 116, 144, 0.19),
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 45% 100%,
+      rgba(67, 56, 202, 0.15),
+      transparent 50%
+    ),
+    var(--background);
+  background-attachment: fixed;
+  transition: background 0.3s ease;
+}
+
+/* ==============================
+   LIGHT MODE
+================================ */
+.app-shell[data-theme="light"] {
+  --background: #eef1fa;
+  --foreground: #172033;
+  --muted: #59667c;
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-hover: rgba(255, 255, 255, 0.85);
+  --border: rgba(100, 116, 139, 0.18);
+  --highlight: rgba(255, 255, 255, 0.85);
+  --primary: #6d28d9;
+  --primary-soft: rgba(109, 40, 217, 0.09);
+  --track: rgba(100, 116, 139, 0.14);
+  --shadow: 0 12px 40px rgba(65, 70, 120, 0.08);
+  background:
+    radial-gradient(
+      ellipse at 10% 0%,
+      rgba(196, 181, 253, 0.65),
+      transparent 45%
+    ),
+    radial-gradient(
+      ellipse at 100% 30%,
+      rgba(186, 230, 253, 0.65),
+      transparent 45%
+    ),
+    var(--background);
+}
+
+/* ==============================
+   LIQUID GLASS PANELS
+================================ */
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow);
+  transition: background 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+}
+
+.glass-hover:hover {
+  background: var(--glass-hover);
+  border-color: rgba(167, 139, 250, 0.4);
+  transform: translateY(-3px);
+}
+
+.text-muted {
+  color: var(--muted);
+}
+
+.text-primary {
+  color: var(--primary);
+}
+
+.glass-divider {
+  border-color: var(--border);
+}
+
+/* ==============================
+   BUTTONS
+================================ */
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  background: linear-gradient(
+    135deg,
+    #8b5cf6,
+    #6366f1
+  );
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 6px 20px rgba(124, 58, 237, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.2s ease;
+}
+
+.primary-button:hover {
+  transform: translateY(-2px);
+}
+
+.glass-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: var(--glass);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  transition: background 0.2s ease;
+}
+
+.glass-button:hover {
+  background: var(--glass-hover);
+}
+
+/* ==============================
+   INPUTS
+================================ */
+.glass-input {
+  width: 100%;
+  padding: 11px 14px;
+  color: var(--foreground);
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.glass-input:focus {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary-soft);
+}
+
+.glass-input::placeholder {
+  color: var(--muted);
+}
+
+.glass-input option {
+  color: var(--foreground);
+  background: var(--background);
+}
+
+/* ==============================
+   SIDEBAR
+================================ */
+.sidebar {
+  position: fixed;
+  left: 20px;
+  top: 20px;
+  bottom: 20px;
+  width: 245px;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  z-index: 30;
+}
+
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  color: var(--muted);
+  text-align: left;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+.nav-item:hover {
+  background: var(--highlight);
+  color: var(--foreground);
+}
+
+.nav-item.active {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid rgba(167, 139, 250, 0.18);
+}
+
+/* ==============================
+   MAIN CONTENT
+================================ */
+.main-content {
+  margin-left: 285px;
+  padding: 24px 28px 40px 0;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* ==============================
+   TABLE
+================================ */
+.customer-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.customer-table th {
+  text-align: left;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 16px;
+}
+
+.customer-table td {
+  padding: 16px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.customer-table tbody tr:hover {
+  background: var(--highlight);
+}
+
+/* ==============================
+   SCROLLBAR
+================================ */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.35);
+  border-radius: 10px;
+}
+
+/* ==============================
+   RESPONSIVE DESIGN
+================================ */
+@media (max-width: 1200px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .sidebar {
+    width: 76px;
+    padding: 12px;
+  }
+
+  .sidebar .nav-label,
+  .sidebar .brand-text,
+  .sidebar .sidebar-footer {
+    display: none;
+  }
+
+  .sidebar .nav-item {
+    justify-content: center;
+  }
+
+  .main-content {
+    margin-left: 115px;
+    padding-right: 20px;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .sidebar {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    height: 66px;
+    flex-direction: row;
+    padding: 8px;
+  }
+
+  .sidebar .brand {
+    display: none;
+  }
+
+  .sidebar nav {
+    display: flex;
+    width: 100%;
+    justify-content: space-around;
+    margin: 0;
+  }
+
+  .sidebar .nav-item {
+    width: auto;
+    padding: 14px;
+  }
+
+  .main-content {
+    margin-left: 0;
+    padding: 16px 14px 100px;
+  }
+
+  .stats-grid {
+    gap: 10px;
+  }
+
+  .glass {
+    border-radius: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
