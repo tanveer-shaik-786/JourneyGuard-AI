@@ -97,6 +97,9 @@ export interface AnalysisResult {
   keyFindings?: string[];
   rootCauses?: string[];
   businessImprovements?: string[];
+  shortTermActions?: string[];
+  longTermImprovements?: string[];
+  operationalRecommendations?: string[];
   isIncomplete?: boolean;
   processedRecords?: number;
   expectedRecords?: number;

@@ -79,10 +79,13 @@ RULES:
 Return structured JSON containing:
 {
   "summary": "Executive summary",
-  "keyFindings": ["Finding"],
-  "rootCauses": ["Likely cause"],
-  "recommendations": ["Recovery strategy"],
-  "businessImprovements": ["Improvement"]
+  "keyFindings": ["Observed friction trend or finding"],
+  "rootCauses": ["Likely inferred cause"],
+  "recommendations": ["Prioritized recovery strategy"],
+  "businessImprovements": ["Priority business improvement"],
+  "shortTermActions": ["Immediate short-term recovery action"],
+  "longTermImprovements": ["Long-term customer experience improvement"],
+  "operationalRecommendations": ["Operational recommendation"]
 }
 
 Return valid JSON only.

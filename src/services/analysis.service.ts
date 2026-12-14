@@ -391,6 +391,10 @@ export async function analyzeDataset(
           ? summaryResult.recommendations
           : stats.recommendations,
       businessImprovements: summaryResult.businessImprovements,
+      shortTermActions: summaryResult.shortTermActions,
+      longTermImprovements: summaryResult.longTermImprovements,
+      operationalRecommendations:
+        summaryResult.operationalRecommendations,
     };
   } catch (error) {
     if (

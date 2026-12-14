@@ -74,6 +74,9 @@ export interface AISummaryResponse {
   rootCauses: string[];
   recommendations: string[];
   businessImprovements: string[];
+  shortTermActions?: string[];
+  longTermImprovements?: string[];
+  operationalRecommendations?: string[];
 }
 
 export type AnalysisStatus =

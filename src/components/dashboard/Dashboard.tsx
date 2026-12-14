@@ -14,17 +14,14 @@ import RiskSegmentation from "./RiskSegmentation";
 import AIInsights from "@/components/ai/AIInsights";
 import AnalysisProgress from "@/components/ai/AnalysisProgress";
 import AnalysisError from "@/components/ai/AnalysisError";
-import RecoverySuggestions from "@/components/ai/RecoverySuggestions";
+import RecoveryDashboard from "@/components/recovery/RecoveryDashboard";
 import CSVUploader from "@/components/upload/CSVUploader";
 import SyntheticDataGenerator from "@/components/upload/SyntheticDataGenerator";
 import DatasetStatus from "@/components/upload/DatasetStatus";
 import DatasetPreview from "@/components/upload/DatasetPreview";
 import { useDataset } from "@/hooks/useDataset";
 import { useAnalysis } from "@/hooks/useAnalysis";
-import {
-  formatNumber,
-  getRiskColor,
-} from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
 import type {
   Customer,
   NavigationTab,
@@ -117,11 +114,6 @@ export default function Dashboard() {
 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-
-  const priorityCandidates = [...customers]
-    .filter((customer) => customer.riskScore >= 60)
-    .sort((a, b) => b.riskScore - a.riskScore)
-    .slice(0, 15);
 
   return (
     <div className="app-shell" data-theme={theme}>
@@ -365,6 +357,11 @@ export default function Dashboard() {
                     businessImprovements={
                       analysis.businessImprovements
                     }
+                    shortTermActions={analysis.shortTermActions}
+                    longTermImprovements={analysis.longTermImprovements}
+                    operationalRecommendations={
+                      analysis.operationalRecommendations
+                    }
                     isIncomplete={analysis.isIncomplete}
                     summaryError={analysis.summaryError}
                   />
@@ -398,117 +395,7 @@ export default function Dashboard() {
 
               {/* RECOVERY TAB */}
               {activeTab === "Recovery" && (
-                <>
-                  <section className="surface-card overflow-hidden">
-                    <div className="border-divider border-b px-5 py-4">
-                      <h2 className="text-sm font-semibold">
-                        Priority recovery queue
-                      </h2>
-                      <p className="text-muted mt-0.5 text-xs">
-                        High- and critical-risk sessions ordered by
-                        estimated risk score
-                      </p>
-                    </div>
-
-                    <div className="overflow-x-auto">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Customer ID</th>
-                            <th>Risk score</th>
-                            <th>Detected friction</th>
-                            <th>Recovery priority</th>
-                            <th>Recommended action</th>
-                            <th>Supporting explanation</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {priorityCandidates.map((customer, index) => {
-                            const color = getRiskColor(
-                              customer.riskScore
-                            );
-
-                            return (
-                              <tr
-                                key={`${customer.id}-${customer.sessionId ?? index}`}
-                              >
-                                <td>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleCustomerSelect(customer)
-                                    }
-                                    className="text-accent font-medium hover:underline"
-                                  >
-                                    {customer.id}
-                                  </button>
-                                  {customer.sessionId && (
-                                    <span className="text-muted ml-2 text-xs">
-                                      {customer.sessionId}
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="font-medium tabular-nums">
-                                  {customer.riskScore}/100
-                                </td>
-                                <td>{customer.friction}</td>
-                                <td>
-                                  <span
-                                    className="rounded-[6px] border px-2 py-0.5 text-[11px] font-medium"
-                                    style={{
-                                      color,
-                                      borderColor: `${color}40`,
-                                      background: `${color}12`,
-                                    }}
-                                  >
-                                    {customer.recoveryPriority ??
-                                      customer.riskLevel}
-                                  </span>
-                                </td>
-                                <td className="max-w-[260px] truncate">
-                                  {customer.recovery}
-                                </td>
-                                <td
-                                  className="text-muted max-w-[300px] truncate"
-                                  title={customer.explanation}
-                                >
-                                  {customer.explanation}
-                                </td>
-                              </tr>
-                            );
-                          })}
-
-                          {priorityCandidates.length === 0 && (
-                            <tr>
-                              <td
-                                colSpan={6}
-                                className="text-muted py-8 text-center text-xs"
-                              >
-                                No high- or critical-risk sessions
-                                requiring prioritized recovery.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-
-                  <RecoverySuggestions customers={customers} />
-
-                  <AIInsights
-                    summary={analysis.summary}
-                    recommendations={analysis.recommendations}
-                    frictionPoints={analysis.frictionPoints}
-                    keyFindings={analysis.keyFindings}
-                    rootCauses={analysis.rootCauses}
-                    businessImprovements={
-                      analysis.businessImprovements
-                    }
-                    isIncomplete={analysis.isIncomplete}
-                    summaryError={analysis.summaryError}
-                  />
-                </>
+                <RecoveryDashboard analysis={analysis} />
               )}
 
               {/* REPORTS TAB */}
@@ -581,6 +468,11 @@ export default function Dashboard() {
                     rootCauses={analysis.rootCauses}
                     businessImprovements={
                       analysis.businessImprovements
+                    }
+                    shortTermActions={analysis.shortTermActions}
+                    longTermImprovements={analysis.longTermImprovements}
+                    operationalRecommendations={
+                      analysis.operationalRecommendations
                     }
                     isIncomplete={analysis.isIncomplete}
                     summaryError={analysis.summaryError}

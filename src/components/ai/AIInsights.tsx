@@ -10,6 +10,9 @@ interface AIInsightsProps {
   keyFindings?: string[];
   rootCauses?: string[];
   businessImprovements?: string[];
+  shortTermActions?: string[];
+  longTermImprovements?: string[];
+  operationalRecommendations?: string[];
   isIncomplete?: boolean;
   summaryError?: string;
 }
@@ -21,6 +24,9 @@ export default function AIInsights({
   keyFindings = [],
   rootCauses = [],
   businessImprovements = [],
+  shortTermActions = [],
+  longTermImprovements = [],
+  operationalRecommendations = [],
   isIncomplete = false,
   summaryError,
 }: AIInsightsProps) {
@@ -150,6 +156,51 @@ export default function AIInsights({
             </div>
           )}
         </div>
+
+        {(shortTermActions.length > 0 ||
+          longTermImprovements.length > 0 ||
+          operationalRecommendations.length > 0) && (
+          <div className="border-divider grid gap-6 border-t pt-5 md:grid-cols-3">
+            {shortTermActions.length > 0 && (
+              <div>
+                <h3 className="text-xs font-semibold tracking-wider uppercase text-muted">
+                  Short-term recovery actions
+                </h3>
+                <ul className="mt-2.5 space-y-1.5 text-xs leading-5 text-muted">
+                  {shortTermActions.map((item, index) => (
+                    <li key={index}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {longTermImprovements.length > 0 && (
+              <div>
+                <h3 className="text-xs font-semibold tracking-wider uppercase text-muted">
+                  Long-term CX improvements
+                </h3>
+                <ul className="mt-2.5 space-y-1.5 text-xs leading-5 text-muted">
+                  {longTermImprovements.map((item, index) => (
+                    <li key={index}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {operationalRecommendations.length > 0 && (
+              <div>
+                <h3 className="text-xs font-semibold tracking-wider uppercase text-muted">
+                  Operational recommendations
+                </h3>
+                <ul className="mt-2.5 space-y-1.5 text-xs leading-5 text-muted">
+                  {operationalRecommendations.map((item, index) => (
+                    <li key={index}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

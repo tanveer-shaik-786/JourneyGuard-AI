@@ -480,4 +480,16 @@ export const aiSummaryResponseSchema = z.object({
   rootCauses: z.array(z.string().trim().min(1)),
   recommendations: z.array(z.string().trim().min(1)),
   businessImprovements: z.array(z.string().trim().min(1)),
+  shortTermActions: z
+    .array(z.string().trim().min(1))
+    .optional()
+    .default([]),
+  longTermImprovements: z
+    .array(z.string().trim().min(1))
+    .optional()
+    .default([]),
+  operationalRecommendations: z
+    .array(z.string().trim().min(1))
+    .optional()
+    .default([]),
 });

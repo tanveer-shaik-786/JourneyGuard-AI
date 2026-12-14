@@ -106,6 +106,18 @@ const SUMMARY_RESPONSE_SCHEMA: Schema = {
       type: Type.ARRAY,
       items: { type: Type.STRING },
     },
+    shortTermActions: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    longTermImprovements: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    operationalRecommendations: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
   },
   required: [
     "summary",
@@ -113,6 +125,9 @@ const SUMMARY_RESPONSE_SCHEMA: Schema = {
     "rootCauses",
     "recommendations",
     "businessImprovements",
+    "shortTermActions",
+    "longTermImprovements",
+    "operationalRecommendations",
   ],
 };
 

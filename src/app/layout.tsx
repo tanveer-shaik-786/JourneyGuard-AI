@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DatasetProvider } from "@/context/DatasetContext";
 import { AnalysisProvider } from "@/context/AnalysisContext";
+import { RecoveryProvider } from "@/context/RecoveryContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,7 +19,9 @@ export default function RootLayout({
     <html lang="en">
       <body className="antialiased">
         <DatasetProvider>
-          <AnalysisProvider>{children}</AnalysisProvider>
+          <AnalysisProvider>
+            <RecoveryProvider>{children}</RecoveryProvider>
+          </AnalysisProvider>
         </DatasetProvider>
       </body>
     </html>
