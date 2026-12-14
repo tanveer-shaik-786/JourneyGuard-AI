@@ -1,97 +1,128 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { getRiskColor, getRiskLevel } from "@/lib/utils";
+import type { DataSufficiency } from "@/types/friction";
+import {
+  classifyRisk,
+  getRiskClassificationColor,
+} from "@/lib/risk";
 
 interface RiskMeterProps {
   score: number;
+  dataSufficiency?: DataSufficiency;
 }
 
-export default function RiskMeter({ score }: RiskMeterProps) {
-  const safeScore = Math.max(0, Math.min(100, score));
-  const color = getRiskColor(safeScore);
+const ARC_RADIUS = 104;
+const ARC_LENGTH = Math.PI * ARC_RADIUS;
+
+export default function RiskMeter({
+  score,
+  dataSufficiency = "Sufficient",
+}: RiskMeterProps) {
+  const isInsufficient = dataSufficiency === "Insufficient";
+  const safeScore = isInsufficient
+    ? 0
+    : Math.max(0, Math.min(100, Math.round(score)));
+  const classification = classifyRisk(safeScore, dataSufficiency);
+  const color = getRiskClassificationColor(classification);
+  const dashOffset = ARC_LENGTH * (1 - safeScore / 100);
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center py-2">
       <svg
-        viewBox="0 0 280 180"
-        className="w-full max-w-[280px]"
+        viewBox="0 0 260 155"
+        className="w-full max-w-[260px]"
         role="img"
-        aria-label={`Risk score ${safeScore} out of 100`}
+        aria-label={
+          isInsufficient
+            ? "Insufficient behavioral data for risk assessment"
+            : `Estimated risk score ${safeScore} out of 100 (${classification} risk)`
+        }
       >
         <path
-          d="M30 140 A110 110 0 0 1 250 140"
+          d="M26 130 A104 104 0 0 1 234 130"
           fill="none"
           stroke="var(--track)"
-          strokeWidth="18"
-          strokeLinecap="round"
+          strokeWidth="14"
+          strokeLinecap="butt"
         />
 
-        <motion.path
-          d="M30 140 A110 110 0 0 1 250 140"
-          fill="none"
-          stroke={color}
-          strokeWidth="18"
-          strokeLinecap="round"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: safeScore / 100 }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-          style={{
-            filter: `drop-shadow(0 0 7px ${color}50)`,
-          }}
-        />
+        {!isInsufficient && (
+          <path
+            d="M26 130 A104 104 0 0 1 234 130"
+            fill="none"
+            stroke={color}
+            strokeWidth="14"
+            strokeLinecap="butt"
+            strokeDasharray={ARC_LENGTH}
+            strokeDashoffset={dashOffset}
+            style={{ transition: "stroke-dashoffset 0.35s ease" }}
+          />
+        )}
 
         <text
-          x="140"
-          y="108"
+          x="130"
+          y="102"
           textAnchor="middle"
-          fontSize="48"
-          fontWeight="700"
+          fontSize={isInsufficient ? "24" : "38"}
+          fontWeight="600"
           fill="currentColor"
         >
-          {safeScore}
+          {isInsufficient ? "N/A" : safeScore}
         </text>
 
         <text
-          x="140"
-          y="130"
+          x="130"
+          y="122"
           textAnchor="middle"
-          fontSize="11"
+          fontSize="10"
+          fontWeight="500"
           fill="var(--muted)"
         >
-          RISK SCORE / 100
+          {isInsufficient
+            ? "INSUFFICIENT SIGNALS"
+            : "ESTIMATED RISK / 100"}
         </text>
 
         <text
-          x="30"
-          y="170"
+          x="26"
+          y="149"
           textAnchor="middle"
-          fontSize="12"
+          fontSize="11"
           fill="var(--muted)"
         >
           0
         </text>
 
         <text
-          x="250"
-          y="170"
+          x="234"
+          y="149"
           textAnchor="middle"
-          fontSize="12"
+          fontSize="11"
           fill="var(--muted)"
         >
           100
         </text>
       </svg>
 
-      <span
-        className="rounded-full px-5 py-2 text-sm font-semibold"
-        style={{
-          color,
-          background: `${color}18`,
-        }}
-      >
-        {getRiskLevel(safeScore)} Risk
-      </span>
+      <div className="mt-2 flex flex-col items-center gap-1 text-center">
+        <span
+          className="rounded-[6px] border px-2.5 py-1 text-xs font-semibold"
+          style={{
+            color,
+            borderColor: `${color}40`,
+            background: `${color}12`,
+          }}
+        >
+          {classification === "Insufficient Data"
+            ? "Insufficient Data"
+            : `${classification} Risk`}
+        </span>
+        <p className="text-muted text-[11px]">
+          {isInsufficient
+            ? "Too few non-null behavioral signals to produce a reliable estimate."
+            : "AI-estimated risk indicator, not a validated abandonment probability."}
+        </p>
+      </div>
     </div>
   );
 }

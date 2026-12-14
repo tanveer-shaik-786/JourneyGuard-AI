@@ -15,11 +15,11 @@ export function getRiskLevel(score: number): RiskLevel {
 }
 
 export function getRiskColor(score: number): string {
-  if (score >= 80) return "#fb7185";
-  if (score >= 60) return "#fb923c";
-  if (score >= 30) return "#eab308";
+  if (score >= 80) return "#dc2626";
+  if (score >= 60) return "#ea580c";
+  if (score >= 30) return "#d97706";
 
-  return "#34d399";
+  return "#059669";
 }
 
 export function formatNumber(value: number): string {
@@ -32,4 +32,14 @@ export function formatCurrency(value: number): string {
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

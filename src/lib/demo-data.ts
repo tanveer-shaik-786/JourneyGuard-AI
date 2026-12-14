@@ -3,7 +3,7 @@ import type {
   AnalysisResult,
   RiskLevel,
 } from "@/types/analysis";
-
+import type { CustomerJourneyRecord } from "@/types/dataset";
 import { getRiskLevel } from "@/lib/utils";
 
 const scenarios = [
@@ -134,7 +134,11 @@ export function generateCustomers(
 }
 
 export function analyzeCustomers(
-  customers: Customer[]
+  customers: Customer[],
+  options?: {
+    isDemoData?: boolean;
+    analysisMode?: AnalysisResult["analysisMode"];
+  }
 ): AnalysisResult {
   const totalCustomers = customers.length;
 
@@ -202,9 +206,12 @@ export function analyzeCustomers(
   ];
 
   const topFriction = frictionPoints[0];
+  const datasetLabel = options?.isDemoData
+    ? "synthetic/demonstration dataset"
+    : "uploaded dataset";
 
   const summary = topFriction
-    ? `The synthetic dataset contains ${totalCustomers} customer records. ${topFriction.name} is the most frequently detected friction, affecting ${topFriction.count} customers. ${highRiskCustomers} customers are classified as high or critical risk. Prioritize recovery actions for these customers.`
+    ? `The ${datasetLabel} contains ${totalCustomers} customer records. ${topFriction.name} is the most frequently detected friction, affecting ${topFriction.count} customers. ${highRiskCustomers} customers are classified as high or critical risk. Prioritize recovery actions for these customers.`
     : "No significant friction detected in the current dataset.";
 
   return {
@@ -217,5 +224,124 @@ export function analyzeCustomers(
     customers,
     summary,
     recommendations,
+    analysisMode: options?.analysisMode ?? "synthetic-demo",
   };
+}
+
+/**
+ * Evaluates raw behavioral DatasetRecords locally as a pre-Phase-4 preview
+ * while preserving unknown (null) optional values without coercing them to zero.
+ */
+export function evaluateBehavioralRecords(
+  records: CustomerJourneyRecord[],
+  isDemoData: boolean
+): AnalysisResult {
+  const evaluatedCustomers: Customer[] = records.map((record) => {
+    const paymentFailures = record.payment_failures;
+    const deliveryCharge = record.delivery_charge;
+    const checkoutAttempts = record.checkout_attempts;
+    const productComparisons = record.product_comparisons;
+    const deliveryPageViews = record.delivery_page_views;
+    const checkoutDuration = record.checkout_duration;
+    const searchCount = record.search_count;
+    const feedback = record.customer_feedback?.toLowerCase() ?? "";
+
+    let score = 12;
+    let friction = "No major friction";
+    let explanation =
+      "Behavioral signals indicate a relatively smooth checkout journey.";
+    let recovery = "Continue monitoring the customer journey.";
+
+    if (
+      (paymentFailures !== null && paymentFailures >= 2) ||
+      feedback.includes("payment")
+    ) {
+      const failures = paymentFailures ?? 2;
+      score = Math.min(98, 72 + failures * 7);
+      friction = "Payment failures";
+      explanation = `${failures} failed payment attempt(s) detected during checkout.`;
+      recovery = "Offer alternative payment methods and instant retry links.";
+    } else if (
+      (deliveryCharge !== null && deliveryCharge >= 180) ||
+      (deliveryPageViews !== null && deliveryPageViews >= 4) ||
+      feedback.includes("delivery") ||
+      feedback.includes("shipping")
+    ) {
+      score = Math.min(
+        82,
+        58 + (deliveryPageViews !== null ? deliveryPageViews * 3 : 8)
+      );
+      friction = "High delivery charges";
+      explanation =
+        "Elevated shipping cost or repeated delivery page checks suggest shipping friction.";
+      recovery = "Provide eligible shipping incentives or clearer delivery ETAs.";
+    } else if (
+      (checkoutAttempts !== null && checkoutAttempts >= 3) ||
+      (checkoutDuration !== null && checkoutDuration >= 210) ||
+      feedback.includes("complicated") ||
+      feedback.includes("checkout")
+    ) {
+      score = Math.min(
+        76,
+        46 + (checkoutAttempts !== null ? checkoutAttempts * 5 : 10)
+      );
+      friction = "Complicated checkout";
+      explanation =
+        "Multiple checkout attempts or extended checkout duration indicate usability friction.";
+      recovery = "Simplify checkout steps and offer contextual assistance.";
+    } else if (
+      (searchCount !== null && searchCount >= 8) ||
+      feedback.includes("irrelevant") ||
+      feedback.includes("recommendation")
+    ) {
+      score = 52;
+      friction = "Poor recommendations";
+      explanation =
+        "High search volume and browsing without conversion suggest discovery mismatch.";
+      recovery = "Improve personalized product recommendations.";
+    } else if (
+      (productComparisons !== null && productComparisons >= 5) ||
+      feedback.includes("choose") ||
+      feedback.includes("unclear")
+    ) {
+      score = 62;
+      friction = "Unclear product details";
+      explanation =
+        "Repeated product comparisons indicate uncertainty in product selection.";
+      recovery = "Provide clearer product specifications and comparison guides.";
+    } else if (paymentFailures === 1 || checkoutAttempts === 2) {
+      score = 38;
+      friction = "Minor checkout hesitation";
+      explanation =
+        "Mild friction signals observed prior to order completion.";
+      recovery = "Send a gentle checkout reminder with support options.";
+    }
+
+    return {
+      id: record.customer_id,
+      sessionId: record.session_id,
+      sessionDuration: record.session_duration,
+      productsViewed: record.products_viewed,
+      searchCount: record.search_count,
+      cartValue: record.cart_value,
+      cartItems: record.cart_items,
+      paymentFailures: record.payment_failures,
+      deliveryCharge: record.delivery_charge,
+      checkoutAttempts: record.checkout_attempts,
+      productComparisons: record.product_comparisons,
+      deliveryPageViews: record.delivery_page_views,
+      checkoutDuration: record.checkout_duration,
+      customerFeedback: record.customer_feedback,
+      riskScore: score,
+      riskLevel: getRiskLevel(score),
+      friction,
+      explanation,
+      recovery,
+    };
+  });
+
+  return analyzeCustomers(evaluatedCustomers, {
+    isDemoData,
+    analysisMode: "behavioral-preview",
+  });
 }

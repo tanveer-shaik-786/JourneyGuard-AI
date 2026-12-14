@@ -1,8 +1,17 @@
+import type {
+  DataSufficiency,
+  DetectedFrictionPoint,
+  FrictionBreakdownItem,
+  FrictionCategory,
+} from "@/types/friction";
+
 export type RiskLevel =
   | "Low"
   | "Medium"
   | "High"
   | "Critical";
+
+export type RiskClassification = RiskLevel | "Insufficient Data";
 
 export type NavigationTab =
   | "Overview"
@@ -14,20 +23,37 @@ export type Theme = "dark" | "light";
 
 export interface Customer {
   id: string;
-  cartValue: number;
-  paymentFailures: number;
-  deliveryCharge: number;
-  checkoutAttempts: number;
-  productComparisons: number;
+  sessionId?: string;
+  sessionDuration?: number | null;
+  productsViewed?: number | null;
+  searchCount?: number | null;
+  cartValue: number | null;
+  cartItems?: number | null;
+  paymentFailures: number | null;
+  deliveryCharge: number | null;
+  checkoutAttempts: number | null;
+  productComparisons: number | null;
+  deliveryPageViews?: number | null;
+  checkoutDuration?: number | null;
+  customerFeedback?: string | null;
   riskScore: number;
   riskLevel: RiskLevel;
+  riskClassification?: RiskClassification;
   friction: string;
+  primaryFriction?: FrictionCategory;
+  frictionPoints?: FrictionCategory[];
+  frictionDetails?: DetectedFrictionPoint[];
+  evidence?: string[];
+  rootCause?: string;
+  dataSufficiency?: DataSufficiency;
   explanation: string;
   recovery: string;
+  recoverySuggestions?: string[];
+  recoveryPriority?: RiskLevel;
 }
 
 export interface RiskDistribution {
-  name: RiskLevel;
+  name: RiskClassification;
   value: number;
   color: string;
 }
@@ -37,14 +63,44 @@ export interface FrictionPoint {
   count: number;
 }
 
+export interface RiskSegmentationItem {
+  classification: RiskClassification;
+  sessions: number;
+  percentage: number;
+  associatedCartValue: number;
+}
+
+export interface DataSufficiencyDistributionItem {
+  level: DataSufficiency;
+  sessions: number;
+  percentage: number;
+}
+
 export interface AnalysisResult {
   totalCustomers: number;
+  uniqueCustomers?: number;
   averageRisk: number;
   highRiskCustomers: number;
+  criticalRiskCustomers?: number;
   recoveryCandidates: number;
+  insufficientDataSessions?: number;
+  multipleFrictionSessions?: number;
+  highRiskCartValue?: number;
   riskDistribution: RiskDistribution[];
   frictionPoints: FrictionPoint[];
+  frictionBreakdown?: FrictionBreakdownItem[];
+  riskSegmentation?: RiskSegmentationItem[];
+  dataSufficiencyDistribution?: DataSufficiencyDistributionItem[];
   customers: Customer[];
   summary: string;
   recommendations: string[];
+  keyFindings?: string[];
+  rootCauses?: string[];
+  businessImprovements?: string[];
+  isIncomplete?: boolean;
+  processedRecords?: number;
+  expectedRecords?: number;
+  missingSessions?: string[];
+  summaryError?: string;
+  analysisMode?: "synthetic-demo" | "behavioral-preview" | "ai";
 }

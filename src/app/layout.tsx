@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { DatasetProvider } from "@/context/DatasetContext";
+import { AnalysisProvider } from "@/context/AnalysisContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "JourneyGuard AI | Customer Intelligence",
+  title: "JourneyGuard AI | Customer Journey Intelligence",
   description:
-    "AI-powered customer journey friction detection, risk analysis and intelligent recovery assistant.",
+    "Enterprise customer journey friction detection, risk assessment, and recovery intelligence platform.",
 };
 
 export default function RootLayout({
@@ -14,7 +16,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="antialiased">
+        <DatasetProvider>
+          <AnalysisProvider>{children}</AnalysisProvider>
+        </DatasetProvider>
+      </body>
     </html>
   );
 }

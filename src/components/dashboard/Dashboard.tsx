@@ -1,35 +1,28 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import {
-  Users,
-  Activity,
-  TriangleAlert,
-  Target,
-  Database,
-  RotateCcw,
-  Download,
-  FileText,
-  Sparkles,
-  ArrowUpRight,
-  ChartNoAxesCombined,
-} from "lucide-react";
-import { motion, MotionConfig } from "framer-motion";
+import { useState } from "react";
+import { Download, AlertTriangle } from "lucide-react";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 import StatCard from "./StatCard";
-import RiskMeter from "./RiskMeter";
 import RiskDistribution from "./RiskDistribution";
 import FrictionChart from "./FrictionChart";
 import CustomerTable from "./CustomerTable";
+import CustomerDetails from "./CustomerDetails";
+import FrictionBreakdown from "./FrictionBreakdown";
+import RiskSegmentation from "./RiskSegmentation";
 import AIInsights from "@/components/ai/AIInsights";
-import {
-  generateCustomers,
-  analyzeCustomers,
-} from "@/lib/demo-data";
+import AnalysisProgress from "@/components/ai/AnalysisProgress";
+import AnalysisError from "@/components/ai/AnalysisError";
+import RecoverySuggestions from "@/components/ai/RecoverySuggestions";
+import CSVUploader from "@/components/upload/CSVUploader";
+import SyntheticDataGenerator from "@/components/upload/SyntheticDataGenerator";
+import DatasetStatus from "@/components/upload/DatasetStatus";
+import DatasetPreview from "@/components/upload/DatasetPreview";
+import { useDataset } from "@/hooks/useDataset";
+import { useAnalysis } from "@/hooks/useAnalysis";
 import {
   formatNumber,
-  formatCurrency,
   getRiskColor,
 } from "@/lib/utils";
 import type {
@@ -38,46 +31,45 @@ import type {
   Theme,
 } from "@/types/analysis";
 
+const PAGE_TITLES: Record<NavigationTab, string> = {
+  Overview: "Customer journey analysis",
+  "Risk Analysis": "Customer risk assessment",
+  Recovery: "Recovery action center",
+  Reports: "Analysis reports",
+};
+
 export default function Dashboard() {
+  const { records, metadata } = useDataset();
+  const {
+    status: analysisStatus,
+    progress,
+    result: analysis,
+    error: analysisError,
+    health,
+    startAnalysis,
+    cancelAnalysis,
+    resetAnalysis,
+  } = useAnalysis();
+
   const [activeTab, setActiveTab] =
     useState<NavigationTab>("Overview");
-  const [theme, setTheme] = useState<Theme>("dark");
-  const [datasetSize, setDatasetSize] = useState(1250);
-  const [customers, setCustomers] = useState<Customer[]>(() =>
-    generateCustomers(1250)
-  );
-  const [selectedId, setSelectedId] = useState("CUS-1001");
-  const [seed, setSeed] = useState(42);
+  const [theme, setTheme] = useState<Theme>("light");
+  const [selectedSessionKey, setSelectedSessionKey] = useState("");
+  const [showDataSources, setShowDataSources] = useState(false);
 
-  const analysis = useMemo(
-    () => analyzeCustomers(customers),
-    [customers]
-  );
-
+  const customers = analysis?.customers ?? [];
   const selectedCustomer =
-    customers.find((customer) => customer.id === selectedId) ||
-    customers[0];
+    customers.find(
+      (customer) =>
+        (customer.sessionId ?? customer.id) === selectedSessionKey
+    ) || customers[0];
 
-  function handleGenerate() {
-    const nextSeed = seed + 1;
-    const generatedCustomers = generateCustomers(
-      datasetSize,
-      nextSeed
-    );
-    setSeed(nextSeed);
-    setCustomers(generatedCustomers);
-    setSelectedId(generatedCustomers[0].id);
-    setActiveTab("Overview");
-  }
-
-  function handleReset() {
-    setCustomers([]);
-    setSelectedId("");
-    setActiveTab("Overview");
-  }
+  const isRunning =
+    analysisStatus === "analyzing" ||
+    analysisStatus === "summarizing";
 
   function handleCustomerSelect(customer: Customer) {
-    setSelectedId(customer.id);
+    setSelectedSessionKey(customer.sessionId ?? customer.id);
     setActiveTab("Risk Analysis");
   }
 
@@ -87,11 +79,26 @@ export default function Dashboard() {
     );
   }
 
+  function handleStartAI() {
+    if (!records.length) return;
+    setShowDataSources(false);
+    void startAnalysis(
+      records,
+      metadata?.isDemonstrationData ?? false
+    );
+  }
+
   function handleDownload() {
+    if (!analysis) return;
+
     const report = {
       project: "JourneyGuard AI",
-      source: "Synthetic demonstration data",
-      scoringMethod: "Synthetic risk scores",
+      source: metadata?.isDemonstrationData
+        ? "Synthetic / demonstration dataset"
+        : "Uploaded CSV dataset",
+      fileName: metadata?.fileName ?? "dataset.csv",
+      model: health?.model ?? "gemini",
+      analysisMode: analysis.analysisMode ?? "ai",
       generatedAt: new Date().toISOString(),
       ...analysis,
     };
@@ -111,168 +118,218 @@ export default function Dashboard() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const priorityCandidates = [...customers]
+    .filter((customer) => customer.riskScore >= 60)
+    .sort((a, b) => b.riskScore - a.riskScore)
+    .slice(0, 15);
+
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="app-shell" data-theme={theme}>
-        <Sidebar
+    <div className="app-shell" data-theme={theme}>
+      <Sidebar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+      />
+
+      <div className="main-content">
+        <Header
+          theme={theme}
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          pageTitle={PAGE_TITLES[activeTab]}
+          datasetCount={records.length}
+          datasetName={metadata?.fileName}
+          canExport={Boolean(analysis)}
+          onThemeChange={handleThemeChange}
+          onExportReport={handleDownload}
         />
 
-        <main className="main-content">
-          <Header
-            theme={theme}
-            activeTab={activeTab}
-            onThemeChange={handleThemeChange}
-          />
+        <main className="page-container space-y-6">
+          {/* DATASET WORKSPACE */}
+          {(activeTab === "Overview" || !records.length) && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold">
+                    Dataset workspace
+                  </h2>
+                  <p className="text-muted text-xs">
+                    Upload a customer journey CSV or generate synthetic
+                    behavioral records
+                  </p>
+                </div>
 
-          {/* PAGE HEADING */}
-          <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="text-primary mb-3 flex items-center gap-2 text-xs font-medium">
-                <Sparkles size={15} /> CUSTOMER JOURNEY INTELLIGENCE
+                <div className="flex flex-wrap items-center gap-2">
+                  {health && (
+                    <span
+                      className={`rounded-[6px] border px-2.5 py-1 text-[11px] font-medium ${
+                        health.geminiConfigured
+                          ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                          : "border-amber-600/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                      }`}
+                    >
+                      {health.geminiConfigured
+                        ? `AI Ready · ${health.model} (batch ${health.batchSize})`
+                        : "GEMINI_API_KEY not configured"}
+                    </span>
+                  )}
+
+                  {records.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={isRunning}
+                      onClick={() =>
+                        setShowDataSources((previous) => !previous)
+                      }
+                    >
+                      {showDataSources
+                        ? "Hide data sources"
+                        : "Switch / Generate data"}
+                    </button>
+                  )}
+                </div>
               </div>
-              <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
-                {activeTab === "Overview"
-                  ? "Customer journey analysis"
-                  : activeTab === "Recovery"
-                    ? "Intelligent recovery center"
-                    : activeTab === "Reports"
-                      ? "Analysis reports"
-                      : "Customer risk analysis"}
-              </h1>
-              <p className="text-muted mt-3 text-sm">
-                Understand friction. Anticipate risk. Recover smarter.
-              </p>
+
+              {(!records.length || showDataSources) && (
+                <div className="dashboard-grid">
+                  <CSVUploader />
+                  <SyntheticDataGenerator />
+                </div>
+              )}
+
+              {records.length > 0 && (
+                <>
+                  <DatasetStatus
+                    onAnalysisComplete={() =>
+                      setShowDataSources(false)
+                    }
+                  />
+                  <DatasetPreview />
+                </>
+              )}
             </div>
+          )}
 
-            <button
-              className="glass-button"
-              onClick={handleDownload}
-              disabled={!customers.length}
-            >
-              <Download size={16} /> Export report
-            </button>
-          </div>
-
-          {/* DATASET CONTROL PANEL */}
-          <section className="glass mb-6 flex flex-wrap items-center justify-between gap-5 p-5">
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15">
-                <Database size={26} className="text-primary" />
-              </div>
+          {/* EMPTY, LOADING, ERROR, CANCELLED, OR PRE-ANALYSIS STATES */}
+          {!records.length ? (
+            <section className="surface-card flex min-h-[200px] flex-col items-center justify-center p-8 text-center">
+              <h2 className="text-sm font-semibold">
+                No active dataset
+              </h2>
+              <p className="text-muted mt-1 max-w-md text-xs leading-5">
+                Upload a customer journey CSV file, load the sample
+                dataset, or generate synthetic behavioral records above
+                to begin analysis.
+              </p>
+            </section>
+          ) : isRunning ? (
+            <AnalysisProgress
+              status={analysisStatus}
+              progress={progress}
+              onCancel={cancelAnalysis}
+            />
+          ) : analysisStatus === "error" && analysisError ? (
+            <AnalysisError
+              message={analysisError}
+              onRetry={handleStartAI}
+              onReset={resetAnalysis}
+            />
+          ) : !analysis ? (
+            <section className="surface-card flex flex-col items-start justify-between gap-4 p-6 sm:flex-row sm:items-center">
               <div>
-                <h2 className="font-semibold">
-                  {customers.length
-                    ? "Synthetic customer dataset"
-                    : "No active dataset"}
+                <h2 className="text-sm font-semibold">
+                  {analysisStatus === "cancelled"
+                    ? "Analysis cancelled"
+                    : "Dataset ready for analysis"}
                 </h2>
-                <p className="text-muted mt-1 text-xs">
-                  {formatNumber(customers.length)}
-                  {" customer records · Demo mode"}
+                <p className="text-muted mt-1 text-xs leading-5">
+                  {formatNumber(records.length)} validated session
+                  record(s) loaded
+                  {metadata?.isDemonstrationData
+                    ? " (demonstration data)"
+                    : ""}
+                  . Behavioral signals are processed in pseudonymous
+                  batches of {health?.batchSize ?? 20}.
                 </p>
               </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="glass-input w-auto text-sm"
-                value={datasetSize}
-                aria-label="Dataset size"
-                onChange={(event) =>
-                  setDatasetSize(Number(event.target.value))
-                }
-              >
-                <option value={100}>100 customers</option>
-                <option value={500}>500 customers</option>
-                <option value={1000}>1,000 customers</option>
-                <option value={1250}>1,250 customers</option>
-              </select>
-
               <button
-                className="primary-button"
-                onClick={handleGenerate}
+                type="button"
+                className="btn-primary shrink-0"
+                onClick={handleStartAI}
               >
-                <Sparkles size={16} />
-                {customers.length
-                  ? "Regenerate"
-                  : "Generate data"}
-              </button>
-
-              <button
-                className="glass-button"
-                onClick={handleReset}
-              >
-                <RotateCcw size={16} /> Reset
-              </button>
-            </div>
-          </section>
-
-          {/* EMPTY STATE */}
-          {!customers.length ? (
-            <section className="glass flex min-h-[400px] flex-col items-center justify-center p-8 text-center">
-              <ChartNoAxesCombined
-                size={56}
-                className="text-primary mb-5"
-              />
-              <h2 className="text-xl font-semibold">
-                Ready for analysis
-              </h2>
-              <p className="text-muted mt-3 max-w-md text-sm">
-                Generate a synthetic customer dataset to explore risk
-                distribution, friction points and recovery
-                recommendations.
-              </p>
-              <button
-                className="primary-button mt-6"
-                onClick={handleGenerate}
-              >
-                Generate sample dataset
+                Analyze data
               </button>
             </section>
           ) : (
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className="space-y-6"
-            >
-              {/* OVERVIEW PAGE */}
+            <div className="space-y-6">
+              {analysis.isIncomplete && (
+                <div
+                  role="status"
+                  className="surface-card flex flex-wrap items-center justify-between gap-3 border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300"
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <span>
+                      Incomplete analysis: processed{" "}
+                      {formatNumber(
+                        analysis.processedRecords ??
+                          analysis.totalCustomers
+                      )}{" "}
+                      of{" "}
+                      {formatNumber(
+                        analysis.expectedRecords ?? records.length
+                      )}{" "}
+                      sessions.{" "}
+                      {analysis.missingSessions &&
+                      analysis.missingSessions.length > 0
+                        ? `${analysis.missingSessions.length} session(s) were not matched.`
+                        : ""}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleStartAI}
+                  >
+                    Retry full dataset
+                  </button>
+                </div>
+              )}
+
+              {/* OVERVIEW TAB */}
               {activeTab === "Overview" && (
                 <>
                   <div className="stats-grid">
                     <StatCard
                       title="Customers analyzed"
                       value={formatNumber(analysis.totalCustomers)}
-                      description="Total dataset records"
-                      icon={Users}
-                      color="#60a5fa"
+                      description={
+                        metadata?.isDemonstrationData
+                          ? "Demonstration dataset sessions"
+                          : "Uploaded CSV sessions"
+                      }
+                      accentColor="#2563eb"
                     />
                     <StatCard
                       title="Average risk score"
                       value={`${analysis.averageRisk}/100`}
-                      description="Synthetic risk assessment"
-                      icon={Activity}
-                      color="#a78bfa"
+                      description="AI-estimated risk indicator"
+                      accentColor="#d97706"
                     />
                     <StatCard
                       title="High-risk customers"
                       value={formatNumber(
                         analysis.highRiskCustomers
                       )}
-                      description="High and critical risk"
-                      icon={TriangleAlert}
-                      color="#fb923c"
+                      description="Sessions scoring 60 or above"
+                      accentColor="#dc2626"
                     />
                     <StatCard
                       title="Recovery candidates"
                       value={formatNumber(
                         analysis.recoveryCandidates
                       )}
-                      description="Customers scoring 30 or more"
-                      icon={Target}
-                      color="#34d399"
+                      description="Sessions scoring 30 or more"
+                      accentColor="#059669"
                     />
                   </div>
 
@@ -283,9 +340,33 @@ export default function Dashboard() {
                     <FrictionChart data={analysis.frictionPoints} />
                   </div>
 
+                  <RiskSegmentation
+                    segmentation={analysis.riskSegmentation ?? []}
+                    sufficiency={
+                      analysis.dataSufficiencyDistribution ?? []
+                    }
+                    uniqueCustomers={analysis.uniqueCustomers}
+                    multipleFrictionSessions={
+                      analysis.multipleFrictionSessions
+                    }
+                    highRiskCartValue={analysis.highRiskCartValue}
+                  />
+
+                  <FrictionBreakdown
+                    items={analysis.frictionBreakdown ?? []}
+                  />
+
                   <AIInsights
                     summary={analysis.summary}
                     recommendations={analysis.recommendations}
+                    frictionPoints={analysis.frictionPoints}
+                    keyFindings={analysis.keyFindings}
+                    rootCauses={analysis.rootCauses}
+                    businessImprovements={
+                      analysis.businessImprovements
+                    }
+                    isIncomplete={analysis.isIncomplete}
+                    summaryError={analysis.summaryError}
                   />
 
                   <CustomerTable
@@ -295,104 +376,18 @@ export default function Dashboard() {
                 </>
               )}
 
-              {/* RISK ANALYSIS PAGE */}
+              {/* RISK ANALYSIS TAB */}
               {activeTab === "Risk Analysis" && selectedCustomer && (
                 <>
-                  <div className="dashboard-grid">
-                    <section className="glass p-6">
-                      <h2 className="text-lg font-semibold">
-                        Individual risk assessment
-                      </h2>
-                      <select
-                        className="glass-input mt-5"
-                        value={selectedCustomer.id}
-                        aria-label="Select customer"
-                        onChange={(event) =>
-                          setSelectedId(event.target.value)
-                        }
-                      >
-                        {customers.map((customer) => (
-                          <option
-                            key={customer.id}
-                            value={customer.id}
-                          >
-                            {customer.id}
-                          </option>
-                        ))}
-                      </select>
+                  <CustomerDetails
+                    customers={customers}
+                    selectedCustomer={selectedCustomer}
+                    onSelectSessionKey={setSelectedSessionKey}
+                  />
 
-                      <div className="mt-6">
-                        <RiskMeter
-                          score={selectedCustomer.riskScore}
-                        />
-                      </div>
-                    </section>
-
-                    <section className="glass p-6">
-                      <h2 className="text-lg font-semibold">
-                        Customer intelligence
-                      </h2>
-                      <p className="text-primary mt-2 text-sm">
-                        {selectedCustomer.id}
-                      </p>
-
-                      <div className="mt-5 grid grid-cols-2 gap-4">
-                        {[
-                          {
-                            label: "Cart value",
-                            value: formatCurrency(
-                              selectedCustomer.cartValue
-                            ),
-                          },
-                          {
-                            label: "Payment failures",
-                            value: selectedCustomer.paymentFailures,
-                          },
-                          {
-                            label: "Delivery charge",
-                            value: formatCurrency(
-                              selectedCustomer.deliveryCharge
-                            ),
-                          },
-                          {
-                            label: "Checkout attempts",
-                            value:
-                              selectedCustomer.checkoutAttempts,
-                          },
-                        ].map((item) => (
-                          <div key={item.label} className="glass p-4">
-                            <p className="text-muted text-xs">
-                              {item.label}
-                            </p>
-                            <p className="mt-2 text-xl font-semibold">
-                              {item.value}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="glass-divider mt-5 border-t pt-5">
-                        <p className="text-muted text-xs">
-                          Detected friction
-                        </p>
-                        <p className="mt-2 font-semibold">
-                          {selectedCustomer.friction}
-                        </p>
-                        <p className="text-muted mt-3 text-sm leading-6">
-                          {selectedCustomer.explanation}
-                        </p>
-
-                        <div className="mt-4 rounded-xl bg-emerald-500/10 p-4">
-                          <p className="text-sm font-semibold text-emerald-500">
-                            Recommended recovery
-                          </p>
-                          <p className="mt-2 text-sm">
-                            {selectedCustomer.recovery}
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-                  </div>
+                  <FrictionBreakdown
+                    items={analysis.frictionBreakdown ?? []}
+                  />
 
                   <CustomerTable
                     customers={customers}
@@ -401,143 +396,206 @@ export default function Dashboard() {
                 </>
               )}
 
-              {/* RECOVERY PAGE */}
+              {/* RECOVERY TAB */}
               {activeTab === "Recovery" && (
                 <>
+                  <section className="surface-card overflow-hidden">
+                    <div className="border-divider border-b px-5 py-4">
+                      <h2 className="text-sm font-semibold">
+                        Priority recovery queue
+                      </h2>
+                      <p className="text-muted mt-0.5 text-xs">
+                        High- and critical-risk sessions ordered by
+                        estimated risk score
+                      </p>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Customer ID</th>
+                            <th>Risk score</th>
+                            <th>Detected friction</th>
+                            <th>Recovery priority</th>
+                            <th>Recommended action</th>
+                            <th>Supporting explanation</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {priorityCandidates.map((customer, index) => {
+                            const color = getRiskColor(
+                              customer.riskScore
+                            );
+
+                            return (
+                              <tr
+                                key={`${customer.id}-${customer.sessionId ?? index}`}
+                              >
+                                <td>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleCustomerSelect(customer)
+                                    }
+                                    className="text-accent font-medium hover:underline"
+                                  >
+                                    {customer.id}
+                                  </button>
+                                  {customer.sessionId && (
+                                    <span className="text-muted ml-2 text-xs">
+                                      {customer.sessionId}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="font-medium tabular-nums">
+                                  {customer.riskScore}/100
+                                </td>
+                                <td>{customer.friction}</td>
+                                <td>
+                                  <span
+                                    className="rounded-[6px] border px-2 py-0.5 text-[11px] font-medium"
+                                    style={{
+                                      color,
+                                      borderColor: `${color}40`,
+                                      background: `${color}12`,
+                                    }}
+                                  >
+                                    {customer.recoveryPriority ??
+                                      customer.riskLevel}
+                                  </span>
+                                </td>
+                                <td className="max-w-[260px] truncate">
+                                  {customer.recovery}
+                                </td>
+                                <td
+                                  className="text-muted max-w-[300px] truncate"
+                                  title={customer.explanation}
+                                >
+                                  {customer.explanation}
+                                </td>
+                              </tr>
+                            );
+                          })}
+
+                          {priorityCandidates.length === 0 && (
+                            <tr>
+                              <td
+                                colSpan={6}
+                                className="text-muted py-8 text-center text-xs"
+                              >
+                                No high- or critical-risk sessions
+                                requiring prioritized recovery.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <RecoverySuggestions customers={customers} />
+
                   <AIInsights
                     summary={analysis.summary}
                     recommendations={analysis.recommendations}
+                    frictionPoints={analysis.frictionPoints}
+                    keyFindings={analysis.keyFindings}
+                    rootCauses={analysis.rootCauses}
+                    businessImprovements={
+                      analysis.businessImprovements
+                    }
+                    isIncomplete={analysis.isIncomplete}
+                    summaryError={analysis.summaryError}
                   />
-
-                  <h2 className="text-xl font-semibold">
-                    Priority recovery candidates
-                  </h2>
-
-                  <div className="dashboard-grid">
-                    {[...customers]
-                      .filter((customer) => customer.riskScore >= 60)
-                      .sort((a, b) => b.riskScore - a.riskScore)
-                      .slice(0, 12)
-                      .map((customer) => (
-                        <section
-                          key={customer.id}
-                          className="glass glass-hover p-5"
-                        >
-                          <div className="flex items-center justify-between">
-                            <h3 className="font-semibold">
-                              {customer.id}
-                            </h3>
-                            <span
-                              className="rounded-full px-3 py-1 text-xs font-medium"
-                              style={{
-                                color: getRiskColor(
-                                  customer.riskScore
-                                ),
-                                background: `${getRiskColor(
-                                  customer.riskScore
-                                )}15`,
-                              }}
-                            >
-                              {customer.riskScore}/100
-                            </span>
-                          </div>
-
-                          <p className="text-muted mt-3 text-xs">
-                            {customer.friction}
-                          </p>
-                          <p className="mt-3 text-sm font-medium">
-                            {customer.recovery}
-                          </p>
-                          <p className="text-muted mt-3 text-xs leading-6">
-                            {customer.explanation}
-                          </p>
-
-                          <button
-                            className="glass-button mt-5"
-                            onClick={() =>
-                              handleCustomerSelect(customer)
-                            }
-                          >
-                            View customer <ArrowUpRight size={15} />
-                          </button>
-                        </section>
-                      ))}
-                  </div>
                 </>
               )}
 
-              {/* REPORTS PAGE */}
+              {/* REPORTS TAB */}
               {activeTab === "Reports" && (
-                <section className="glass p-7">
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15">
-                      <FileText
-                        size={26}
-                        className="text-primary"
-                      />
-                    </div>
-                    <div>
-                      <h2 className="text-xl font-semibold">
-                        Customer journey report
-                      </h2>
-                      <p className="text-muted mt-1 text-xs">
-                        Synthetic dataset analysis
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-7 grid grid-cols-2 gap-4">
-                    {[
-                      {
-                        label: "Customers analyzed",
-                        value: analysis.totalCustomers,
-                      },
-                      {
-                        label: "Average risk score",
-                        value: `${analysis.averageRisk}/100`,
-                      },
-                      {
-                        label: "High-risk customers",
-                        value: analysis.highRiskCustomers,
-                      },
-                      {
-                        label: "Recovery candidates",
-                        value: analysis.recoveryCandidates,
-                      },
-                    ].map((item) => (
-                      <div key={item.label} className="glass p-5">
-                        <p className="text-muted text-xs">
-                          {item.label}
-                        </p>
-                        <p className="mt-2 text-2xl font-bold">
-                          {item.value}
+                <div className="space-y-6">
+                  <section className="surface-card p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-semibold">
+                          Customer journey report
+                        </h2>
+                        <p className="text-muted mt-0.5 text-xs">
+                          {metadata?.fileName ?? "Active dataset"} ·{" "}
+                          {metadata?.isDemonstrationData
+                            ? "Demonstration data"
+                            : "Uploaded CSV"}
                         </p>
                       </div>
-                    ))}
-                  </div>
 
-                  <p className="text-muted mt-7 text-sm leading-7">
-                    {analysis.summary}
-                  </p>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={handleDownload}
+                      >
+                        <Download size={15} /> Download JSON report
+                      </button>
+                    </div>
 
-                  <button
-                    className="primary-button mt-6"
-                    onClick={handleDownload}
-                  >
-                    <Download size={17} /> Download JSON report
-                  </button>
-                </section>
+                    <div className="border-divider mt-5 grid grid-cols-2 divide-y border-t pt-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                      <div className="py-2 sm:py-0 sm:pr-4">
+                        <p className="text-muted text-xs">
+                          Customers analyzed
+                        </p>
+                        <p className="mt-1 text-xl font-semibold tabular-nums">
+                          {formatNumber(analysis.totalCustomers)}
+                        </p>
+                      </div>
+                      <div className="py-2 sm:px-4 sm:py-0">
+                        <p className="text-muted text-xs">
+                          Average risk score
+                        </p>
+                        <p className="mt-1 text-xl font-semibold tabular-nums">
+                          {analysis.averageRisk}/100
+                        </p>
+                      </div>
+                      <div className="py-2 sm:px-4 sm:py-0">
+                        <p className="text-muted text-xs">
+                          High-risk customers
+                        </p>
+                        <p className="mt-1 text-xl font-semibold tabular-nums">
+                          {formatNumber(analysis.highRiskCustomers)}
+                        </p>
+                      </div>
+                      <div className="py-2 sm:pl-4 sm:py-0">
+                        <p className="text-muted text-xs">
+                          Recovery candidates
+                        </p>
+                        <p className="mt-1 text-xl font-semibold tabular-nums">
+                          {formatNumber(analysis.recoveryCandidates)}
+                        </p>
+                      </div>
+                    </div>
+                  </section>
+
+                  <AIInsights
+                    summary={analysis.summary}
+                    recommendations={analysis.recommendations}
+                    frictionPoints={analysis.frictionPoints}
+                    keyFindings={analysis.keyFindings}
+                    rootCauses={analysis.rootCauses}
+                    businessImprovements={
+                      analysis.businessImprovements
+                    }
+                    isIncomplete={analysis.isIncomplete}
+                    summaryError={analysis.summaryError}
+                  />
+                </div>
               )}
-            </motion.div>
+            </div>
           )}
 
           {/* FOOTER */}
-          <footer className="text-muted mt-8 text-center text-xs">
-            JourneyGuard AI · Customer Journey Intelligence ·
-            Prototype V0.1
+          <footer className="border-divider text-muted border-t pt-6 text-center text-xs">
+            JourneyGuard AI · Customer Journey Analytics
           </footer>
         </main>
       </div>
-    </MotionConfig>
+    </div>
   );
 }

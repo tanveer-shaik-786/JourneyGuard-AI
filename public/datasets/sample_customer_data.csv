@@ -1,0 +1,9 @@
+customer_id,session_id,session_duration,products_viewed,search_count,cart_value,cart_items,payment_failures,delivery_charge,checkout_attempts,product_comparisons,delivery_page_views,checkout_duration,customer_feedback
+CUS-1001,S001,450,8,4,4500,3,3,100,4,2,1,240,Payment failed repeatedly
+CUS-1002,S002,320,5,2,1500,2,0,350,2,1,5,180,Delivery charges too high
+CUS-1003,S003,680,12,6,3200,2,0,50,1,8,1,90,Unable to choose product
+CUS-1004,S004,540,6,3,2100,3,0,100,4,2,2,300,Checkout is complicated
+CUS-1005,S005,180,3,1,1800,1,0,0,1,1,0,30,Good experience
+CUS-1006,S006,720,15,10,2500,2,0,80,1,9,2,60,Recommendations are irrelevant
+CUS-1007,S007,410,7,3,3500,4,2,100,3,2,1,220,Unable to complete payment
+CUS-1008,S008,290,4,2,1200,1,0,200,1,1,6,80,Delivery date is unclear

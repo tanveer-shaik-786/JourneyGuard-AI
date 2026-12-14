@@ -1,9 +1,20 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpDown,
+} from "lucide-react";
 import type { Customer } from "@/types/analysis";
-import { getRiskColor } from "@/lib/utils";
+import { FRICTION_CATEGORIES } from "@/types/friction";
+import { formatFrictionLabel } from "@/lib/friction";
+import {
+  classifyRisk,
+  getRiskClassificationColor,
+} from "@/lib/risk";
+import { formatNumber } from "@/lib/utils";
 
 interface CustomerTableProps {
   customers: Customer[];
@@ -12,30 +23,53 @@ interface CustomerTableProps {
 
 const PAGE_SIZE = 8;
 
+type RiskSortOrder = "default" | "desc" | "asc";
+
 export default function CustomerTable({
   customers,
   onSelectCustomer,
 }: CustomerTableProps) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [riskFilter, setRiskFilter] = useState("All");
+  const [frictionFilter, setFrictionFilter] = useState("All");
+  const [sortOrder, setSortOrder] =
+    useState<RiskSortOrder>("default");
   const [page, setPage] = useState(1);
 
   const filteredCustomers = useMemo(() => {
-    return customers.filter((customer) => {
+    const query = search.toLowerCase();
+
+    const filtered = customers.filter((customer) => {
+      const classification =
+        customer.riskClassification ??
+        classifyRisk(customer.riskScore, customer.dataSufficiency);
+
       const matchesSearch =
-        customer.id
-          .toLowerCase()
-          .includes(search.toLowerCase()) ||
-        customer.friction
-          .toLowerCase()
-          .includes(search.toLowerCase());
+        customer.id.toLowerCase().includes(query) ||
+        (customer.sessionId ?? "").toLowerCase().includes(query) ||
+        customer.friction.toLowerCase().includes(query);
 
       const matchesRisk =
-        filter === "All" || customer.riskLevel === filter;
+        riskFilter === "All" || classification === riskFilter;
 
-      return matchesSearch && matchesRisk;
+      const matchesFriction =
+        frictionFilter === "All" ||
+        customer.primaryFriction === frictionFilter ||
+        (customer.frictionPoints ?? []).includes(
+          frictionFilter as (typeof FRICTION_CATEGORIES)[number]
+        );
+
+      return matchesSearch && matchesRisk && matchesFriction;
     });
-  }, [customers, search, filter]);
+
+    if (sortOrder === "default") return filtered;
+
+    return [...filtered].sort((a, b) =>
+      sortOrder === "desc"
+        ? b.riskScore - a.riskScore
+        : a.riskScore - b.riskScore
+    );
+  }, [customers, search, riskFilter, frictionFilter, sortOrder]);
 
   const totalPages = Math.max(
     1,
@@ -49,27 +83,35 @@ export default function CustomerTable({
     currentPage * PAGE_SIZE
   );
 
+  function cycleSortOrder() {
+    setSortOrder((prev) =>
+      prev === "default" ? "desc" : prev === "desc" ? "asc" : "default"
+    );
+    setPage(1);
+  }
+
   return (
-    <section className="glass min-w-0 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <section className="surface-card min-w-0 overflow-hidden">
+      <div className="border-divider flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4">
         <div>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-sm font-semibold">
             Customer-level risk analysis
           </h2>
-          <p className="text-muted mt-1 text-xs">
-            Select a customer to inspect their risk
+          <p className="text-muted mt-0.5 text-xs">
+            Select a customer session to inspect friction evidence and
+            recovery actions
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search
-              size={16}
-              className="text-muted absolute left-3 top-3"
+              size={14}
+              className="text-muted absolute left-3 top-2.5"
             />
             <input
-              className="glass-input pl-9 text-sm"
-              placeholder="Search customers..."
+              className="enterprise-input pl-8 text-xs"
+              placeholder="Search ID, session, friction..."
               aria-label="Search customers"
               value={search}
               onChange={(event) => {
@@ -80,78 +122,153 @@ export default function CustomerTable({
           </div>
 
           <select
-            className="glass-input w-auto text-sm"
-            aria-label="Filter by risk level"
-            value={filter}
+            className="enterprise-input w-auto text-xs"
+            aria-label="Filter by risk classification"
+            value={riskFilter}
             onChange={(event) => {
-              setFilter(event.target.value);
+              setRiskFilter(event.target.value);
               setPage(1);
             }}
           >
-            <option value="All">All risks</option>
-            <option value="Low">Low risk</option>
-            <option value="Medium">Medium risk</option>
-            <option value="High">High risk</option>
-            <option value="Critical">Critical risk</option>
+            <option value="All">All risk tiers</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+            <option value="Insufficient Data">
+              Insufficient Data
+            </option>
           </select>
+
+          <select
+            className="enterprise-input w-auto text-xs"
+            aria-label="Filter by friction category"
+            value={frictionFilter}
+            onChange={(event) => {
+              setFrictionFilter(event.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="All">All friction categories</option>
+            {FRICTION_CATEGORIES.map((category) => (
+              <option key={category} value={category}>
+                {formatFrictionLabel(category)}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={cycleSortOrder}
+            title="Sort by risk score"
+          >
+            <ArrowUpDown size={13} />
+            <span>
+              {sortOrder === "desc"
+                ? "Risk: High-Low"
+                : sortOrder === "asc"
+                  ? "Risk: Low-High"
+                  : "Sort risk"}
+            </span>
+          </button>
         </div>
       </div>
 
-      <div className="mt-5 overflow-x-auto">
-        <table className="customer-table">
+      <div className="overflow-x-auto">
+        <table className="data-table">
           <thead>
             <tr>
-              <th>Customer ID</th>
-              <th>Detected friction</th>
+              <th>Customer / Session</th>
+              <th>Primary friction</th>
               <th>Risk score</th>
-              <th>Risk level</th>
-              <th>Recovery action</th>
+              <th>Classification</th>
+              <th>Data sufficiency</th>
+              <th>Recommended action</th>
             </tr>
           </thead>
 
           <tbody>
-            {visibleCustomers.map((customer) => {
-              const color = getRiskColor(customer.riskScore);
+            {visibleCustomers.map((customer, index) => {
+              const classification =
+                customer.riskClassification ??
+                classifyRisk(
+                  customer.riskScore,
+                  customer.dataSufficiency
+                );
+              const color =
+                getRiskClassificationColor(classification);
+              const isInsufficient =
+                classification === "Insufficient Data";
 
               return (
-                <tr key={customer.id}>
+                <tr
+                  key={`${customer.id}-${customer.sessionId ?? index}`}
+                >
                   <td>
                     <button
+                      type="button"
                       onClick={() => onSelectCustomer(customer)}
-                      className="text-primary font-semibold hover:underline"
+                      className="text-accent font-medium hover:underline"
                     >
                       {customer.id}
                     </button>
-                  </td>
-                  <td>{customer.friction}</td>
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-500/15">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${customer.riskScore}%`,
-                            background: color,
-                          }}
-                        />
-                      </div>
-                      <span style={{ color }}>
-                        {customer.riskScore}/100
+                    {customer.sessionId && (
+                      <span className="text-muted ml-2 text-xs">
+                        {customer.sessionId}
                       </span>
-                    </div>
+                    )}
+                  </td>
+                  <td>
+                    <span>{customer.friction}</span>
+                    {customer.frictionPoints &&
+                      customer.frictionPoints.length > 1 && (
+                        <span className="surface-subtle text-muted ml-2 px-1.5 py-0.5 text-[11px]">
+                          +{customer.frictionPoints.length - 1}
+                        </span>
+                      )}
+                  </td>
+                  <td>
+                    {isInsufficient ? (
+                      <span className="text-muted text-xs italic">
+                        N/A
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-1.5 w-14 overflow-hidden rounded-[2px] bg-[var(--track)]">
+                          <div
+                            className="h-full"
+                            style={{
+                              width: `${customer.riskScore}%`,
+                              background: color,
+                            }}
+                          />
+                        </div>
+                        <span className="tabular-nums font-medium">
+                          {customer.riskScore}/100
+                        </span>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <span
-                      className="rounded-full px-3 py-1 text-xs font-medium"
+                      className="rounded-[6px] border px-2 py-0.5 text-[11px] font-medium"
                       style={{
                         color,
-                        background: `${color}15`,
+                        borderColor: `${color}40`,
+                        background: `${color}12`,
                       }}
                     >
-                      {customer.riskLevel}
+                      {classification}
                     </span>
                   </td>
-                  <td className="text-muted">
+                  <td className="text-muted text-xs">
+                    {customer.dataSufficiency ?? "Sufficient"}
+                  </td>
+                  <td
+                    className="text-muted max-w-[280px] truncate"
+                    title={customer.recovery}
+                  >
                     {customer.recovery}
                   </td>
                 </tr>
@@ -161,10 +278,10 @@ export default function CustomerTable({
             {visibleCustomers.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
-                  className="text-muted text-center"
+                  colSpan={6}
+                  className="text-muted py-8 text-center text-xs"
                 >
-                  No matching customers found.
+                  No matching customer sessions found.
                 </td>
               </tr>
             )}
@@ -172,32 +289,34 @@ export default function CustomerTable({
         </table>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-divider flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
         <p className="text-muted text-xs">
-          {filteredCustomers.length} matching customers
+          {formatNumber(filteredCustomers.length)} matching session(s)
         </p>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
-            className="glass-button"
+            type="button"
+            className="btn-secondary px-2.5 py-1.5"
             aria-label="Previous page"
             disabled={currentPage === 1}
             onClick={() => setPage(currentPage - 1)}
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={14} />
           </button>
 
-          <span className="text-muted text-xs">
-            {currentPage} / {totalPages}
+          <span className="text-muted px-1 text-xs tabular-nums">
+            Page {currentPage} of {totalPages}
           </span>
 
           <button
-            className="glass-button"
+            type="button"
+            className="btn-secondary px-2.5 py-1.5"
             aria-label="Next page"
             disabled={currentPage >= totalPages}
             onClick={() => setPage(currentPage + 1)}
           >
-            <ChevronRight size={16} />
+            <ChevronRight size={14} />
           </button>
         </div>
       </div>
