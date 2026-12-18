@@ -52,7 +52,7 @@ Configure environment variables in **Netlify Dashboard → Environment variables
 | :--- | :--- | :--- |
 | `NODE_VERSION` | `22.14.0` | No |
 | `APP_ENV` | `production` | No |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | No |
+| `GEMINI_MODEL` | Your chosen Gemini model name | No |
 | `AI_BATCH_SIZE` | `10` (recommended for Netlify 10s free-tier function timeout; `20` on longer timeouts) | No |
 | `HEALTH_CHECK_CACHE_TTL_MS` | `300000` | No |
 | `GEMINI_API_KEY` | Your Google AI Studio API key | **Yes** |
