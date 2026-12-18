@@ -493,3 +493,24 @@ export const aiSummaryResponseSchema = z.object({
     .optional()
     .default([]),
 });
+
+export const mlPredictionInputSchema = z
+  .object({
+    session_id: nonEmptyIdSchema,
+    session_duration: nonNegativeNumberSchema.nullable(),
+    products_viewed: nonNegativeNumberSchema.nullable(),
+    search_count: nonNegativeNumberSchema.nullable(),
+    cart_value: nonNegativeNumberSchema.nullable(),
+    cart_items: nonNegativeNumberSchema.nullable(),
+    payment_failures: nonNegativeNumberSchema.nullable(),
+    delivery_charge: nonNegativeNumberSchema.nullable(),
+    checkout_attempts: nonNegativeNumberSchema.nullable(),
+    product_comparisons: nonNegativeNumberSchema.nullable(),
+    delivery_page_views: nonNegativeNumberSchema.nullable(),
+    checkout_duration: nonNegativeNumberSchema.nullable(),
+  })
+  .strict();
+
+export const predictRequestSchema = z.object({
+  records: z.array(mlPredictionInputSchema).min(1).max(1250),
+});

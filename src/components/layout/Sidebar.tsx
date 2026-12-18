@@ -1,77 +1,173 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  Activity,
+  Upload,
+  Users,
+  BarChart3,
+  Sparkles,
   Target,
+  Cpu,
+  History,
   FileText,
+  Plus,
+  ShieldCheck,
+  X,
 } from "lucide-react";
-import type { NavigationTab } from "@/types/analysis";
+import styles from "./Sidebar.module.css";
 
 interface SidebarProps {
-  activeTab: NavigationTab;
-  onTabChange: (tab: NavigationTab) => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
-const navigation = [
+const NAV_GROUPS = [
   {
-    name: "Overview",
-    icon: LayoutDashboard,
+    label: "WORKSPACE",
+    items: [
+      {
+        name: "Overview Dashboard",
+        href: "/",
+        icon: LayoutDashboard,
+      },
+      {
+        name: "Upload & Analyze",
+        href: "/upload",
+        icon: Upload,
+      },
+      {
+        name: "Customer Journeys",
+        href: "/journeys",
+        icon: Users,
+      },
+    ],
   },
   {
-    name: "Risk Analysis",
-    icon: Activity,
+    label: "INTELLIGENCE",
+    items: [
+      {
+        name: "Friction Analytics",
+        href: "/friction",
+        icon: BarChart3,
+      },
+      {
+        name: "AI Insights",
+        href: "/insights",
+        icon: Sparkles,
+      },
+      {
+        name: "Recovery Center",
+        href: "/recovery",
+        icon: Target,
+      },
+    ],
   },
   {
-    name: "Recovery",
-    icon: Target,
-  },
-  {
-    name: "Reports",
-    icon: FileText,
+    label: "MODELS & RECORDS",
+    items: [
+      {
+        name: "ML Model Performance",
+        href: "/model",
+        icon: Cpu,
+      },
+      {
+        name: "Analysis History",
+        href: "/history",
+        icon: History,
+      },
+      {
+        name: "Reports",
+        href: "/reports",
+        icon: FileText,
+      },
+    ],
   },
 ] as const;
 
 export default function Sidebar({
-  activeTab,
-  onTabChange,
+  mobileOpen = false,
+  onCloseMobile,
 }: SidebarProps) {
+  const pathname = usePathname();
+
   return (
-    <aside className="enterprise-sidebar">
-      <div className="brand px-2 pb-6">
-        <span className="brand-text block text-sm font-semibold tracking-tight">
-          JourneyGuard AI
-        </span>
-        <span className="brand-text text-muted mt-0.5 block text-[11px]">
-          Customer Analytics
-        </span>
-      </div>
+    <>
+      {mobileOpen && (
+        <div
+          className={styles.backdrop}
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
 
-      <nav className="space-y-1">
-        <p className="sidebar-section-label text-muted mb-2 px-3 text-[11px] font-medium tracking-wider uppercase">
-          Workspace
-        </p>
+      <aside
+        className={`${styles.sidebar} ${
+          mobileOpen ? styles.sidebarOpen : ""
+        }`}
+      >
+        <div className={styles.brandRow}>
+          <Link
+            href="/"
+            className={styles.brandTitle}
+            onClick={onCloseMobile}
+          >
+            <ShieldCheck size={17} strokeWidth={2} />
+            <span>JourneyGuard AI</span>
+          </Link>
 
-        {navigation.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.name;
-
-          return (
+          {mobileOpen && (
             <button
-              key={item.name}
               type="button"
-              title={item.name}
-              aria-label={item.name}
-              aria-current={isActive ? "page" : undefined}
-              onClick={() => onTabChange(item.name)}
-              className={`nav-item ${isActive ? "active" : ""}`}
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
+              className="btn-secondary p-1.5 lg:hidden"
             >
-              <Icon size={16} strokeWidth={1.75} />
-              <span className="nav-label">{item.name}</span>
+              <X size={15} />
             </button>
-          );
-        })}
-      </nav>
-    </aside>
+          )}
+        </div>
+
+        <Link
+          href="/upload"
+          className={styles.newAnalysisBtn}
+          onClick={onCloseMobile}
+        >
+          <Plus size={15} />
+          <span>New Analysis</span>
+        </Link>
+
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label} className={styles.navGroup}>
+            <p className={styles.groupLabel}>{group.label}</p>
+            <nav className={styles.navList} aria-label={group.label}>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname.startsWith(item.href);
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onCloseMobile}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`${styles.navLink} ${
+                      isActive ? styles.navLinkActive : ""
+                    }`}
+                  >
+                    <Icon size={15} strokeWidth={1.75} />
+                    <span>{item.name}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        ))}
+      </aside>
+    </>
   );
 }

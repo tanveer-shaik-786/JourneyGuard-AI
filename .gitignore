@@ -1,42 +1,132 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
+# ========================================
+# Node.js dependencies
+# ========================================
+node_modules/
+.pnp
 .pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+.yarn/cache/
 
-# testing
-/coverage
+# ========================================
+# Next.js build outputs
+# ========================================
+.next/
+out/
+build/
+dist/
+.vercel/
+.turbo/
+next-env.d.ts
+*.tsbuildinfo
 
-# next.js
-/.next/
-/out/
+# ========================================
+# Environment variables
+# ========================================
+.env
+.env.*
+!.env.example
 
-# production
-/build
-
-# misc
-.DS_Store
+# ========================================
+# Credentials and sensitive files
+# ========================================
 *.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+*.keystore
+credentials.json
+secrets.json
+service-account*.json
+/secrets/
+/credentials/
+.npmrc
+.pypirc
+.netrc
 
-# debug
+# ========================================
+# Machine Learning model artifacts
+# ========================================
+*.onnx
+*.onnx.data
+*.joblib
+*.pkl
+*.pickle
+*.h5
+*.keras
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.tflite
+
+ml/artifacts/
+ml/checkpoints/
+ml/outputs/
+ml/runs/
+models/artifacts/
+
+# ========================================
+# Private and generated datasets
+# ========================================
+ml/datasets/
+/datasets/
+/data/
+/uploads/
+/private/
+public/datasets/*
+
+# Allow reviewed synthetic demonstration CSV
+!public/datasets/sample_customer_data.csv
+
+# ========================================
+# Generated reports and local databases
+# ========================================
+/reports/
+/exports/
+/generated-reports/
+*.sqlite
+*.sqlite3
+*.db
+
+# ========================================
+# Python environment and cache
+# ========================================
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# ========================================
+# Logs and test outputs
+# ========================================
+*.log
+/logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+coverage/
+playwright-report/
+test-results/
 
-# env files (can opt-in for committing if needed)
-.env*
-!.env.example
+# ========================================
+# IDE and local configuration
+# ========================================
+.vscode/
+.idea/
+.antigravity/
+.history/
 
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# ========================================
+# Operating system files
+# ========================================
+.DS_Store
+Thumbs.db
+desktop.ini

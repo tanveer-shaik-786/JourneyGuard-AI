@@ -1,0 +1,60 @@
+{
+  "modelVersion": "rf-v1.0.0-onnx",
+  "features": [
+    {
+      "feature": "checkout_duration",
+      "importance": 0.258354,
+      "percentage": 25.84
+    },
+    {
+      "feature": "delivery_charge",
+      "importance": 0.121921,
+      "percentage": 12.19
+    },
+    {
+      "feature": "checkout_attempts",
+      "importance": 0.112434,
+      "percentage": 11.24
+    },
+    {
+      "feature": "session_duration",
+      "importance": 0.107143,
+      "percentage": 10.71
+    },
+    {
+      "feature": "cart_value",
+      "importance": 0.091322,
+      "percentage": 9.13
+    },
+    {
+      "feature": "delivery_page_views",
+      "importance": 0.06996,
+      "percentage": 7.0
+    },
+    {
+      "feature": "payment_failures",
+      "importance": 0.066224,
+      "percentage": 6.62
+    },
+    {
+      "feature": "products_viewed",
+      "importance": 0.061214,
+      "percentage": 6.12
+    },
+    {
+      "feature": "search_count",
+      "importance": 0.049286,
+      "percentage": 4.93
+    },
+    {
+      "feature": "product_comparisons",
+      "importance": 0.03795,
+      "percentage": 3.79
+    },
+    {
+      "feature": "cart_items",
+      "importance": 0.024192,
+      "percentage": 2.42
+    }
+  ]
+}

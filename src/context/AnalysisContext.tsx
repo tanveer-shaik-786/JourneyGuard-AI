@@ -15,8 +15,15 @@ import type {
   AnalysisStatus,
   HealthStatus,
 } from "@/types/ai";
-import type { CustomerJourneyRecord } from "@/types/dataset";
+import type {
+  CustomerJourneyRecord,
+  DatasetMetadata,
+} from "@/types/dataset";
 import { analyzeDataset } from "@/services/analysis.service";
+import {
+  saveAnalysisSnapshot,
+  type AnalysisHistoryEntry,
+} from "@/services/history.service";
 
 const INITIAL_PROGRESS: AnalysisProgressState = {
   totalRecords: 0,
@@ -33,16 +40,20 @@ const INITIAL_PROGRESS: AnalysisProgressState = {
 
 export interface AnalysisContextValue {
   status: AnalysisStatus;
+  phaseLabel: string;
   progress: AnalysisProgressState;
   result: AnalysisResult | null;
   error: string | null;
   health: HealthStatus | null;
+  activeHistoryId: string | null;
   startAnalysis: (
     records: CustomerJourneyRecord[],
-    isDemoData?: boolean
+    isDemoData?: boolean,
+    datasetMeta?: DatasetMetadata | null
   ) => Promise<void>;
   cancelAnalysis: () => void;
   resetAnalysis: () => void;
+  loadHistoryEntry: (entry: AnalysisHistoryEntry) => void;
   refreshHealth: () => Promise<HealthStatus | null>;
 }
 
@@ -55,6 +66,7 @@ export function AnalysisProvider({
   children: ReactNode;
 }) {
   const [status, setStatus] = useState<AnalysisStatus>("idle");
+  const [phaseLabel, setPhaseLabel] = useState("Idle");
   const [progress, setProgress] =
     useState<AnalysisProgressState>(INITIAL_PROGRESS);
   const [result, setResult] = useState<AnalysisResult | null>(
@@ -64,6 +76,9 @@ export function AnalysisProvider({
   const [health, setHealth] = useState<HealthStatus | null>(
     null
   );
+  const [activeHistoryId, setActiveHistoryId] = useState<
+    string | null
+  >(null);
 
   const abortControllerRef = useRef<AbortController | null>(
     null
@@ -95,7 +110,7 @@ export function AnalysisProvider({
         }
       })
       .catch(() => {
-        // Ignore initial health check network failures
+        // Ignore initial health check errors
       });
 
     return () => {
@@ -108,6 +123,7 @@ export function AnalysisProvider({
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setStatus("cancelled");
+    setPhaseLabel("Cancelled");
     setResult(null);
     setError(null);
   }, []);
@@ -116,15 +132,33 @@ export function AnalysisProvider({
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setStatus("idle");
+    setPhaseLabel("Idle");
     setProgress(INITIAL_PROGRESS);
     setResult(null);
     setError(null);
+    setActiveHistoryId(null);
   }, []);
+
+  const loadHistoryEntry = useCallback(
+    (entry: AnalysisHistoryEntry) => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      setResult(entry.analysis);
+      setError(null);
+      setActiveHistoryId(entry.id);
+      setStatus(
+        entry.analysis.isIncomplete ? "incomplete" : "completed"
+      );
+      setPhaseLabel("Loaded from local history");
+    },
+    []
+  );
 
   const startAnalysis = useCallback(
     async (
       records: CustomerJourneyRecord[],
-      isDemoData: boolean = false
+      isDemoData: boolean = false,
+      datasetMeta?: DatasetMetadata | null
     ) => {
       if (!records.length) return;
 
@@ -134,7 +168,9 @@ export function AnalysisProvider({
 
       setResult(null);
       setError(null);
+      setActiveHistoryId(null);
       setStatus("analyzing");
+      setPhaseLabel("Running ONNX ML abandonment predictions...");
 
       const currentHealth = health ?? (await refreshHealth());
       const batchSize = currentHealth?.batchSize ?? 20;
@@ -150,8 +186,20 @@ export function AnalysisProvider({
             }
           },
           onStatusChange: (phase) => {
-            if (abortControllerRef.current === controller) {
-              setStatus(phase);
+            if (abortControllerRef.current !== controller) return;
+            if (phase === "predicting") {
+              setStatus("analyzing");
+              setPhaseLabel(
+                "Running ONNX ML abandonment predictions..."
+              );
+            } else if (phase === "analyzing") {
+              setStatus("analyzing");
+              setPhaseLabel(
+                "Analyzing friction & recovery with Gemini AI..."
+              );
+            } else {
+              setStatus("summarizing");
+              setPhaseLabel("Generating Gemini executive summary...");
             }
           },
         });
@@ -162,6 +210,35 @@ export function AnalysisProvider({
         setStatus(
           nextResult.isIncomplete ? "incomplete" : "completed"
         );
+        setPhaseLabel("Completed");
+
+        const snapshotId = `run-${Date.now()}`;
+        const historyEntry: AnalysisHistoryEntry = {
+          id: snapshotId,
+          createdAt: new Date().toISOString(),
+          datasetName:
+            datasetMeta?.fileName ?? "customer_journey_dataset.csv",
+          datasetSource: datasetMeta?.source ?? "csv",
+          isDemonstrationData: isDemoData,
+          sessionCount: nextResult.totalCustomers,
+          uniqueCustomers:
+            nextResult.uniqueCustomers ?? nextResult.totalCustomers,
+          averageRisk: nextResult.averageRisk,
+          highRiskCustomers: nextResult.highRiskCustomers,
+          mlModelVersion:
+            nextResult.mlModelVersion ?? "rf-v1.0.0-onnx",
+          mlStatus: nextResult.mlStatus ?? "completed",
+          geminiStatus: nextResult.geminiStatus ?? "completed",
+          analysis: nextResult,
+        };
+
+        void saveAnalysisSnapshot(historyEntry)
+          .then(() => {
+            setActiveHistoryId(snapshotId);
+          })
+          .catch(() => {
+            // IndexedDB unavailable in private browsing or restricted contexts
+          });
       } catch (err) {
         if (abortControllerRef.current !== controller) return;
 
@@ -170,6 +247,7 @@ export function AnalysisProvider({
           err.name === "AbortError"
         ) {
           setStatus("cancelled");
+          setPhaseLabel("Cancelled");
           setResult(null);
           setError(null);
           return;
@@ -177,10 +255,11 @@ export function AnalysisProvider({
 
         setResult(null);
         setStatus("error");
+        setPhaseLabel("Failed");
         setError(
           err instanceof Error
             ? err.message
-            : "Failed to analyze dataset with Gemini AI."
+            : "Failed to run hybrid ML and Gemini AI analysis."
         );
       } finally {
         if (abortControllerRef.current === controller) {
@@ -194,24 +273,30 @@ export function AnalysisProvider({
   const value = useMemo<AnalysisContextValue>(
     () => ({
       status,
+      phaseLabel,
       progress,
       result,
       error,
       health,
+      activeHistoryId,
       startAnalysis,
       cancelAnalysis,
       resetAnalysis,
+      loadHistoryEntry,
       refreshHealth,
     }),
     [
       status,
+      phaseLabel,
       progress,
       result,
       error,
       health,
+      activeHistoryId,
       startAnalysis,
       cancelAnalysis,
       resetAnalysis,
+      loadHistoryEntry,
       refreshHealth,
     ]
   );

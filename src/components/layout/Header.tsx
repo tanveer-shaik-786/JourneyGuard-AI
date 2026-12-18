@@ -1,85 +1,112 @@
 "use client";
 
-import { Moon, Sun, Download } from "lucide-react";
-import type { Theme, NavigationTab } from "@/types/analysis";
+import { usePathname } from "next/navigation";
+import { Menu, Moon, Sun, RefreshCw } from "lucide-react";
+import type { Theme } from "@/types/analysis";
+import { useDataset } from "@/hooks/useDataset";
+import { useAnalysis } from "@/hooks/useAnalysis";
 import { formatNumber } from "@/lib/utils";
+import styles from "./Header.module.css";
 
 interface HeaderProps {
   theme: Theme;
-  activeTab: NavigationTab;
-  pageTitle: string;
-  datasetCount: number;
-  datasetName?: string;
-  canExport: boolean;
   onThemeChange: () => void;
-  onExportReport: () => void;
+  onOpenMobileMenu: () => void;
 }
+
+const ROUTE_TITLES: Record<string, string> = {
+  "/": "Overview Dashboard",
+  "/upload": "Upload & Analyze",
+  "/journeys": "Customer Journeys",
+  "/friction": "Friction Analytics",
+  "/insights": "AI Insights",
+  "/recovery": "Recovery Center",
+  "/model": "ML Model Performance",
+  "/history": "Analysis History",
+  "/reports": "Reports",
+};
 
 export default function Header({
   theme,
-  activeTab,
-  pageTitle,
-  datasetCount,
-  datasetName,
-  canExport,
   onThemeChange,
-  onExportReport,
+  onOpenMobileMenu,
 }: HeaderProps) {
+  const pathname = usePathname();
+  const { records, metadata } = useDataset();
+  const { health, refreshHealth } = useAnalysis();
+
+  const pageTitle = ROUTE_TITLES[pathname] ?? "Workspace";
+
   return (
-    <header className="border-divider border-b bg-[var(--surface)] px-4 py-3 sm:px-7">
-      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-muted text-xs">
-            Workspace / {activeTab}
-          </p>
-          <h1 className="mt-0.5 text-base font-semibold tracking-tight">
-            {pageTitle}
-          </h1>
+    <header className={styles.header}>
+      <div className={styles.inner}>
+        <div className={styles.left}>
+          <button
+            type="button"
+            className={styles.menuButton}
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+          >
+            <Menu size={16} />
+          </button>
+
+          <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
+            <span className={styles.breadcrumbRoot}>
+              JourneyGuard AI
+            </span>
+            <span className={styles.breadcrumbSep}>&gt;</span>
+            <span className={styles.breadcrumbPage}>{pageTitle}</span>
+          </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="surface-subtle hidden items-center gap-2 px-3 py-1.5 text-xs sm:inline-flex">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                datasetCount > 0 ? "bg-emerald-600" : "bg-slate-400"
-              }`}
-            />
-            <span className="text-muted">
-              {datasetCount > 0
-                ? `${formatNumber(datasetCount)} records${datasetName ? ` · ${datasetName}` : ""}`
-                : "No dataset loaded"}
+        <div className={styles.right}>
+          <div className={styles.datasetPill}>
+            <span>
+              {records.length > 0
+                ? `${metadata?.fileName ?? "Dataset"} (${formatNumber(records.length)})`
+                : "No active dataset"}
+            </span>
+          </div>
+
+          <div
+            className={`${styles.statusBadge} ${
+              health?.geminiConfigured
+                ? styles.statusOnline
+                : styles.statusOffline
+            }`}
+          >
+            <span className={styles.dot} />
+            <span>
+              {health?.geminiConfigured
+                ? "API Online"
+                : "API Key Missing"}
             </span>
           </div>
 
           <button
             type="button"
             className="btn-secondary"
-            onClick={onThemeChange}
-            aria-label="Toggle color theme"
-            title={
-              theme === "dark"
-                ? "Switch to light theme"
-                : "Switch to dark theme"
-            }
+            onClick={() => void refreshHealth()}
+            title="Refresh API status"
           >
-            {theme === "dark" ? (
-              <Sun size={15} />
-            ) : (
-              <Moon size={15} />
-            )}
-            <span className="hidden sm:inline">
-              {theme === "dark" ? "Light" : "Dark"}
-            </span>
+            <RefreshCw size={13} />
+            <span className="hidden sm:inline">Refresh</span>
           </button>
 
           <button
             type="button"
             className="btn-secondary"
-            onClick={onExportReport}
-            disabled={!canExport}
+            onClick={onThemeChange}
+            aria-label="Toggle color theme"
           >
-            <Download size={15} />
-            <span>Export report</span>
+            {theme === "dark" ? (
+              <Sun size={14} />
+            ) : (
+              <Moon size={14} />
+            )}
+            <span className="hidden sm:inline">
+              {theme === "dark" ? "Light" : "Dark"}
+            </span>
           </button>
         </div>
       </div>

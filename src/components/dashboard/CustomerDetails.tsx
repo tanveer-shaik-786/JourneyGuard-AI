@@ -72,6 +72,31 @@ export default function CustomerDetails({
             score={selectedCustomer.riskScore}
             dataSufficiency={selectedCustomer.dataSufficiency}
           />
+
+          {selectedCustomer.mlProbability !== undefined && (
+            <div className="surface-subtle mt-4 grid grid-cols-3 gap-2 p-3 text-xs">
+              <div>
+                <p className="text-muted text-[11px]">ML Prediction</p>
+                <p className="mt-0.5 font-semibold">
+                  {selectedCustomer.mlPredictedClass === 1
+                    ? "Abandoned (1)"
+                    : "Completed (0)"}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted text-[11px]">Probability</p>
+                <p className="mt-0.5 font-semibold tabular-nums">
+                  {(selectedCustomer.mlProbability * 100).toFixed(1)}%
+                </p>
+              </div>
+              <div>
+                <p className="text-muted text-[11px]">Model</p>
+                <p className="mt-0.5 font-mono text-[11px]">
+                  {selectedCustomer.mlModelVersion ?? "rf-v1.0.0-onnx"}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

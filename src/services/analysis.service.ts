@@ -7,6 +7,7 @@ import type {
   AnalyzeBatchResponse,
 } from "@/types/ai";
 import type { CustomerJourneyRecord } from "@/types/dataset";
+import type { MLSessionPrediction } from "@/types/prediction";
 import {
   createBatches,
   RetryableRequestError,
@@ -27,6 +28,7 @@ import {
   aiSummaryResponseSchema,
   sanitizeRecordsForAI,
 } from "@/lib/validation";
+import { predictWithML } from "@/services/ml.service";
 
 export function validateAIResponse(
   payload: unknown,
@@ -104,7 +106,59 @@ export interface AnalyzeDatasetOptions {
   isDemoData?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: AnalysisProgressState) => void;
-  onStatusChange?: (phase: "analyzing" | "summarizing") => void;
+  onStatusChange?: (
+    phase: "predicting" | "analyzing" | "summarizing"
+  ) => void;
+}
+
+function buildMLOnlyCustomer(
+  original: CustomerJourneyRecord,
+  mlPred: MLSessionPrediction
+): Customer {
+  const sufficiency = assessRecordDataSufficiency(original);
+  const riskScore = mlPred.riskScore;
+  const riskLevel = classifyRiskLevel(riskScore);
+  const riskClassification = classifyRisk(riskScore, sufficiency);
+
+  return {
+    id: original.customer_id,
+    sessionId: original.session_id,
+    sessionDuration: original.session_duration,
+    productsViewed: original.products_viewed,
+    searchCount: original.search_count,
+    cartValue: original.cart_value,
+    cartItems: original.cart_items,
+    paymentFailures: original.payment_failures,
+    deliveryCharge: original.delivery_charge,
+    checkoutAttempts: original.checkout_attempts,
+    productComparisons: original.product_comparisons,
+    deliveryPageViews: original.delivery_page_views,
+    checkoutDuration: original.checkout_duration,
+    customerFeedback: original.customer_feedback,
+    riskScore,
+    riskLevel,
+    riskClassification,
+    mlPredictedClass: mlPred.predictedClass,
+    mlProbability: mlPred.abandonmentProbability,
+    mlModelVersion: mlPred.modelVersion,
+    friction: "AI explanation unavailable",
+    primaryFriction: "OTHER",
+    frictionPoints: ["OTHER"],
+    frictionDetails: [{ category: "OTHER", severity: riskLevel }],
+    evidence: [
+      `ONNX Random Forest abandonment probability: ${(mlPred.abandonmentProbability * 100).toFixed(1)}% (risk score ${riskScore}/100).`,
+    ],
+    rootCause: "Gemini AI explanation unavailable for this session.",
+    dataSufficiency: sufficiency,
+    explanation:
+      "ML abandonment risk prediction completed via ONNX Runtime. Contextual Gemini AI friction explanation was unavailable.",
+    recovery:
+      "Review session behavioral signals manually or retry Gemini AI analysis.",
+    recoverySuggestions: [
+      "Review session behavioral signals manually or retry Gemini AI analysis.",
+    ],
+    recoveryPriority: riskLevel,
+  };
 }
 
 export async function analyzeDataset(
@@ -119,20 +173,24 @@ export async function analyzeDataset(
     onStatusChange,
   } = options;
 
-  const batches = createBatches(records, batchSize);
-  const totalBatches = batches.length;
   const totalRecords = records.length;
 
-  const recordBySession = new Map(
-    records.map((record) => [record.session_id, record])
+  // Step 2 & 3: Run ONNX ML abandonment predictions first
+  onStatusChange?.("predicting");
+  const mlResponse = await predictWithML(records, signal);
+  const mlBySession = new Map<string, MLSessionPrediction>(
+    mlResponse.predictions.map((pred) => [pred.sessionId, pred])
   );
 
-  const matchedCustomers: Customer[] = [];
+  const batches = createBatches(records, batchSize);
+  const totalBatches = batches.length;
+
+  const aiBySession = new Map<string, AISessionAnalysis>();
   const missingSessions: string[] = [];
   const duplicateSessions: string[] = [];
   const unexpectedSessions: string[] = [];
   let failedBatches = 0;
-  let lastErrorMessage = "";
+  let geminiFatalError: string | undefined;
 
   onStatusChange?.("analyzing");
   onProgress?.({
@@ -148,6 +206,7 @@ export async function analyzeDataset(
     unexpectedSessions: [],
   });
 
+  // Step 4 & 5: Contextual friction & recovery via Gemini (preserving ML risk scores)
   for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
     if (signal?.aborted) {
       throw new DOMException("Analysis cancelled", "AbortError");
@@ -214,54 +273,7 @@ export async function analyzeDataset(
       unexpectedSessions.push(...reconciliation.unexpectedSessions);
 
       for (const aiItem of reconciliation.matched) {
-        const original = recordBySession.get(aiItem.sessionId);
-        if (!original) continue;
-
-        const deterministicSufficiency =
-          assessRecordDataSufficiency(original);
-        const finalSufficiency =
-          deterministicSufficiency === "Insufficient"
-            ? "Insufficient"
-            : aiItem.dataSufficiency;
-
-        const riskLevel = classifyRiskLevel(aiItem.riskScore);
-        const riskClassification = classifyRisk(
-          aiItem.riskScore,
-          finalSufficiency
-        );
-
-        matchedCustomers.push({
-          id: original.customer_id,
-          sessionId: original.session_id,
-          sessionDuration: original.session_duration,
-          productsViewed: original.products_viewed,
-          searchCount: original.search_count,
-          cartValue: original.cart_value,
-          cartItems: original.cart_items,
-          paymentFailures: original.payment_failures,
-          deliveryCharge: original.delivery_charge,
-          checkoutAttempts: original.checkout_attempts,
-          productComparisons: original.product_comparisons,
-          deliveryPageViews: original.delivery_page_views,
-          checkoutDuration: original.checkout_duration,
-          customerFeedback: original.customer_feedback,
-          riskScore: aiItem.riskScore,
-          riskLevel,
-          riskClassification,
-          friction: formatFrictionLabel(aiItem.primaryFriction),
-          primaryFriction: aiItem.primaryFriction,
-          frictionPoints: aiItem.frictionPoints,
-          frictionDetails: aiItem.frictionDetails,
-          evidence: aiItem.evidence,
-          rootCause: aiItem.rootCause,
-          dataSufficiency: finalSufficiency,
-          explanation: aiItem.explanation,
-          recovery:
-            aiItem.recoverySuggestions[0] ??
-            "Review session friction and follow up with contextual support.",
-          recoverySuggestions: aiItem.recoverySuggestions,
-          recoveryPriority: aiItem.recoveryPriority,
-        });
+        aiBySession.set(aiItem.sessionId, aiItem);
       }
     } catch (error) {
       if (
@@ -274,21 +286,22 @@ export async function analyzeDataset(
       const message =
         error instanceof Error
           ? error.message
-          : "Unknown batch analysis error.";
-
-      if (!(error instanceof RetryableRequestError)) {
-        throw error;
-      }
+          : "Gemini AI batch analysis failed.";
 
       failedBatches += 1;
-      lastErrorMessage = message;
+      geminiFatalError = message;
       missingSessions.push(...expectedIds);
+
+      // Non-retryable Gemini error (e.g., missing key / 401 / 403 / 404): stop remaining Gemini batches and preserve ML predictions
+      if (!(error instanceof RetryableRequestError)) {
+        break;
+      }
     }
 
     const completedBatches = batchIndex + 1;
     onProgress?.({
       totalRecords,
-      processedRecords: matchedCustomers.length,
+      processedRecords: aiBySession.size,
       completedBatches,
       totalBatches,
       failedBatches,
@@ -300,19 +313,104 @@ export async function analyzeDataset(
     });
   }
 
-  if (matchedCustomers.length === 0) {
-    throw new Error(
-      lastErrorMessage ||
-        "All AI analysis batches failed. No customer sessions could be analyzed."
-    );
-  }
+  // Step 6: Combine validated ML predictions (authoritative risk score) + Gemini friction/explanations
+  const combinedCustomers: Customer[] = records.map((original) => {
+    const mlPred = mlBySession.get(original.session_id);
+    if (!mlPred) {
+      throw new Error(
+        `Missing ML prediction for session ${original.session_id}.`
+      );
+    }
 
-  const stats = calculateStatistics(matchedCustomers, {
-    expectedRecords: totalRecords,
-    missingSessions,
-    isDemoData,
-    analysisMode: "ai",
+    const aiItem = aiBySession.get(original.session_id);
+    if (!aiItem) {
+      return buildMLOnlyCustomer(original, mlPred);
+    }
+
+    const deterministicSufficiency =
+      assessRecordDataSufficiency(original);
+    const finalSufficiency =
+      deterministicSufficiency === "Insufficient"
+        ? "Insufficient"
+        : aiItem.dataSufficiency;
+
+    // ML model owns abandonment prediction & riskScore; Gemini never overwrites it
+    const riskScore = mlPred.riskScore;
+    const riskLevel = classifyRiskLevel(riskScore);
+    const riskClassification = classifyRisk(
+      riskScore,
+      finalSufficiency
+    );
+
+    return {
+      id: original.customer_id,
+      sessionId: original.session_id,
+      sessionDuration: original.session_duration,
+      productsViewed: original.products_viewed,
+      searchCount: original.search_count,
+      cartValue: original.cart_value,
+      cartItems: original.cart_items,
+      paymentFailures: original.payment_failures,
+      deliveryCharge: original.delivery_charge,
+      checkoutAttempts: original.checkout_attempts,
+      productComparisons: original.product_comparisons,
+      deliveryPageViews: original.delivery_page_views,
+      checkoutDuration: original.checkout_duration,
+      customerFeedback: original.customer_feedback,
+      riskScore,
+      riskLevel,
+      riskClassification,
+      mlPredictedClass: mlPred.predictedClass,
+      mlProbability: mlPred.abandonmentProbability,
+      mlModelVersion: mlPred.modelVersion,
+      friction: formatFrictionLabel(aiItem.primaryFriction),
+      primaryFriction: aiItem.primaryFriction,
+      frictionPoints: aiItem.frictionPoints,
+      frictionDetails: aiItem.frictionDetails,
+      evidence: aiItem.evidence,
+      rootCause: aiItem.rootCause,
+      dataSufficiency: finalSufficiency,
+      explanation: aiItem.explanation,
+      recovery:
+        aiItem.recoverySuggestions[0] ??
+        "Review session friction and follow up with contextual support.",
+      recoverySuggestions: aiItem.recoverySuggestions,
+      recoveryPriority: riskLevel,
+    };
   });
+
+  const geminiStatus: AnalysisResult["geminiStatus"] =
+    aiBySession.size === 0
+      ? "unavailable"
+      : aiBySession.size < totalRecords || failedBatches > 0
+        ? "partial"
+        : "completed";
+
+  // Step 7: Calculate all dashboard statistics in TypeScript
+  const stats = calculateStatistics(combinedCustomers, {
+    expectedRecords: totalRecords,
+    missingSessions:
+      geminiStatus === "completed" ? missingSessions : [],
+    isDemoData,
+    analysisMode: "hybrid-ml-ai",
+  });
+
+  const baseResult: AnalysisResult = {
+    ...stats,
+    mlModelVersion: mlResponse.modelVersion,
+    mlStatus: "completed",
+    geminiStatus,
+    geminiError: geminiFatalError,
+  };
+
+  if (geminiStatus === "unavailable") {
+    return {
+      ...baseResult,
+      summaryError:
+        geminiFatalError ||
+        "Gemini AI service was unavailable. ML abandonment risk predictions are preserved.",
+    };
+  }
 
   onStatusChange?.("summarizing");
 
@@ -382,7 +480,7 @@ export async function analyzeDataset(
     );
 
     return {
-      ...stats,
+      ...baseResult,
       summary: summaryResult.summary,
       keyFindings: summaryResult.keyFindings,
       rootCauses: summaryResult.rootCauses,
@@ -405,7 +503,7 @@ export async function analyzeDataset(
     }
 
     return {
-      ...stats,
+      ...baseResult,
       summaryError:
         error instanceof Error
           ? error.message

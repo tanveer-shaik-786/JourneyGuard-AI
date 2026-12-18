@@ -1,0 +1,26 @@
+{
+  "modelVersion": "rf-v1.0.0-onnx",
+  "inputName": "float_input",
+  "featureOrder": [
+    "session_duration",
+    "products_viewed",
+    "search_count",
+    "cart_value",
+    "cart_items",
+    "payment_failures",
+    "delivery_charge",
+    "checkout_attempts",
+    "product_comparisons",
+    "delivery_page_views",
+    "checkout_duration"
+  ],
+  "excludedColumns": [
+    "customer_id",
+    "session_id",
+    "customer_feedback",
+    "abandoned"
+  ],
+  "targetColumn": "abandoned",
+  "groupColumn": "customer_id",
+  "missingValueHandling": "float32 NaN imputed via training median SimpleImputer"
+}

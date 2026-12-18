@@ -1,0 +1,88 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.emptyCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 28px;
+}
+
+.emptyTitle {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.emptyText {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 560px;
+  line-height: 1.5;
+}
+
+.linkRow {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quickLinksGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.quickCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  text-decoration: none;
+  color: var(--foreground);
+  transition: border-color 0.15s ease;
+}
+
+.quickCard:hover {
+  border-color: var(--accent);
+}
+
+.quickTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.quickDesc {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.quickAction {
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.noticeBanner {
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .quickLinksGrid {
+    grid-template-columns: 1fr;
+  }
+}

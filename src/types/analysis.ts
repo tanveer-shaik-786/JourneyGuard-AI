@@ -39,6 +39,9 @@ export interface Customer {
   riskScore: number;
   riskLevel: RiskLevel;
   riskClassification?: RiskClassification;
+  mlPredictedClass?: 0 | 1;
+  mlProbability?: number;
+  mlModelVersion?: string;
   friction: string;
   primaryFriction?: FrictionCategory;
   frictionPoints?: FrictionCategory[];
@@ -105,5 +108,9 @@ export interface AnalysisResult {
   expectedRecords?: number;
   missingSessions?: string[];
   summaryError?: string;
-  analysisMode?: "synthetic-demo" | "behavioral-preview" | "ai";
+  mlModelVersion?: string;
+  mlStatus?: "completed" | "failed";
+  geminiStatus?: "completed" | "partial" | "unavailable";
+  geminiError?: string;
+  analysisMode?: "synthetic-demo" | "behavioral-preview" | "ai" | "hybrid-ml-ai";
 }

@@ -62,7 +62,7 @@ export default function DatasetStatus({
   async function handleAnalyzeClick() {
     if (!metadata) return;
     onAnalysisComplete?.();
-    await startAnalysis(records, metadata.isDemonstrationData);
+    await startAnalysis(records, metadata.isDemonstrationData, metadata);
   }
 
   function handleRemoveDataset() {
