@@ -130,3 +130,6 @@ test-results/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local Netlify folder
+.netlify
