@@ -40,7 +40,7 @@ npm ci
 cp .env.example .env.local
 ```
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` in `.env.local`.
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` (the Gemini model name you want to use) in `.env.local`.
 
 ### Regenerate ML Artifacts Locally (Optional if `models/abandonment_model.onnx` is absent)
 

@@ -19,7 +19,7 @@ Lightweight service readiness and dependency check.
     "geminiCached": true,
     "mlModelAvailable": true,
     "mlModelVersion": "rf-v1.0.0-onnx",
-    "model": "gemini-3.5-flash-lite",
+    "model": "<GEMINI_MODEL>",
     "batchSize": 20,
     "lastCheckedAt": "2026-12-18T12:55:00.000Z"
   }
