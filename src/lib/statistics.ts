@@ -61,7 +61,12 @@ export function getFrictionCounts(
     const categories =
       customer.frictionPoints && customer.frictionPoints.length > 0
         ? customer.frictionPoints
-        : [customer.primaryFriction ?? customer.friction];
+        : customer.primaryFriction
+          ? [customer.primaryFriction]
+          : customer.friction &&
+              customer.friction !== "AI explanation unavailable"
+            ? [customer.friction]
+            : [];
 
     const seenForSession = new Set<string>();
     for (const rawCategory of categories) {

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { Theme } from "@/types/analysis";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
+import FloatingMax from "@/components/max/FloatingMax";
 import styles from "./layout.module.css";
 
 export default function WorkspaceLayout({
@@ -42,6 +43,8 @@ export default function WorkspaceLayout({
           Intelligence
         </footer>
       </div>
+
+      <FloatingMax />
     </div>
   );
 }

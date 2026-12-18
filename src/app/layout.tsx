@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DatasetProvider } from "@/context/DatasetContext";
 import { AnalysisProvider } from "@/context/AnalysisContext";
 import { RecoveryProvider } from "@/context/RecoveryContext";
+import { ChatProvider } from "@/context/ChatContext";
 import styles from "./layout.module.css";
 import "./globals.css";
 
@@ -21,7 +22,9 @@ export default function RootLayout({
       <body className={`${styles.rootBody} antialiased`}>
         <DatasetProvider>
           <AnalysisProvider>
-            <RecoveryProvider>{children}</RecoveryProvider>
+            <RecoveryProvider>
+              <ChatProvider>{children}</ChatProvider>
+            </RecoveryProvider>
           </AnalysisProvider>
         </DatasetProvider>
       </body>

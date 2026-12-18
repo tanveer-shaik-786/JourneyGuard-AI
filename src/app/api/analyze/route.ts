@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
 import { getGeminiConfig, parseGeminiApiError } from "@/lib/gemini";
+import {
+  enforceApiRateLimit,
+  enforceRequestBodyLimit,
+} from "@/lib/rate-limit";
 import { analyzeRequestSchema } from "@/lib/validation";
 import { analyzeBatch } from "@/services/gemini.service";
 
 export async function POST(request: Request) {
+  const rateLimitResponse = enforceApiRateLimit(request, "analyze");
+  if (rateLimitResponse) return rateLimitResponse;
+
   const config = getGeminiConfig();
   if (!config.isConfigured) {
     return NextResponse.json(
@@ -16,9 +23,22 @@ export async function POST(request: Request) {
     );
   }
 
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to read request body." },
+      { status: 400 }
+    );
+  }
+
+  const sizeLimitResponse = enforceRequestBodyLimit(rawBody, 512 * 1024);
+  if (sizeLimitResponse) return sizeLimitResponse;
+
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON request body." },
@@ -39,16 +59,32 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await analyzeBatch(parsed.data.records);
+    const result = await analyzeBatch(parsed.data.records, request.signal);
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
-    const parsedError = parseGeminiApiError(error, config.model);
+    const parsedError = parseGeminiApiError(
+      error,
+      config.model,
+      "models.generateContent"
+    );
     return NextResponse.json(
       {
         error: parsedError.message,
         ...(parsedError.code ? { code: parsedError.code } : {}),
+        details: parsedError.details,
       },
-      { status: parsedError.status }
+      {
+        status: parsedError.status,
+        ...(parsedError.retryAfterMs
+          ? {
+              headers: {
+                "Retry-After": String(
+                  Math.max(1, Math.ceil(parsedError.retryAfterMs / 1000))
+                ),
+              },
+            }
+          : {}),
+      }
     );
   }
 }

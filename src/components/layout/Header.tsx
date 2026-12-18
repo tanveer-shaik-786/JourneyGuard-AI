@@ -70,16 +70,22 @@ export default function Header({
 
           <div
             className={`${styles.statusBadge} ${
-              health?.geminiConfigured
+              health?.geminiVerified
                 ? styles.statusOnline
                 : styles.statusOffline
             }`}
+            title={
+              health?.message ??
+              "Checking server and Gemini generation status..."
+            }
           >
             <span className={styles.dot} />
             <span>
-              {health?.geminiConfigured
-                ? "API Online"
-                : "API Key Missing"}
+              {health?.geminiVerified
+                ? "Gemini Verified"
+                : health?.apiKeyConfigured
+                  ? "Gemini Unavailable"
+                  : "API Key Missing"}
             </span>
           </div>
 

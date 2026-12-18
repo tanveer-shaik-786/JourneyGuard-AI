@@ -1,0 +1,19 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22.14.0"
+
+[functions]
+  node_bundler = "nft"
+  external_node_modules = ["onnxruntime-node"]
+  included_files = [
+    "models/feature_schema.json",
+    "models/feature_importance.json",
+    "models/model_metrics.json"
+  ]
+
+[dev]
+  command = "npm run dev"
+  targetPort = 3000

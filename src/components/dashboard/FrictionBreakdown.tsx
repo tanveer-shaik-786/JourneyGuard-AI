@@ -1,14 +1,19 @@
 "use client";
 
+import type { AnalysisResult } from "@/types/analysis";
 import type { FrictionBreakdownItem } from "@/types/friction";
 import { formatNumber } from "@/lib/utils";
 
 interface FrictionBreakdownProps {
   items: FrictionBreakdownItem[];
+  geminiStatus?: AnalysisResult["geminiStatus"];
+  geminiError?: string;
 }
 
 export default function FrictionBreakdown({
   items,
+  geminiStatus,
+  geminiError,
 }: FrictionBreakdownProps) {
   return (
     <section className="surface-card overflow-hidden">
@@ -26,7 +31,9 @@ export default function FrictionBreakdown({
 
       {items.length === 0 ? (
         <div className="text-muted px-5 py-8 text-center text-xs">
-          No friction categories recorded in the analyzed sessions.
+          {geminiStatus === "unavailable"
+            ? `Friction analysis unavailable. ML predictions completed successfully, but Gemini analysis could not be completed.${geminiError ? ` (${geminiError})` : ""}`
+            : "No friction categories recorded in the analyzed sessions."}
         </div>
       ) : (
         <div className="overflow-x-auto">

@@ -1,17 +1,14 @@
 .wrapper {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 20px;
+.emptyCard {
+  padding: 24px;
 }
 
-.headerRow {
+.pageHeader {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,54 +17,59 @@
 }
 
 .title {
-  font-size: 16px;
+  margin: 0;
+  font-size: 20px;
   font-weight: 600;
+  color: var(--foreground);
 }
 
 .subtitle {
-  margin-top: 2px;
-  font-size: 12px;
+  margin: 4px 0 0;
+  font-size: 13.5px;
   color: var(--muted);
 }
 
-.actions {
+.emptyActions {
+  margin-top: 16px;
   display: flex;
   flex-wrap: wrap;
+  gap: 10px;
+}
+
+.alertError {
+  display: flex;
+  align-items: center;
   gap: 8px;
-}
-
-.metricsGrid {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.metricLabel {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.metricValue {
-  margin-top: 4px;
-  font-size: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.phaseNotice {
   padding: 10px 14px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  font-size: 12px;
-  color: var(--muted);
+  border: 1px solid #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+  color: var(--foreground);
+  font-size: 13px;
 }
 
-@media (max-width: 900px) {
-  .metricsGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.alertSuccess {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid #059669;
+  background: rgba(5, 150, 105, 0.08);
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.previewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.previewBanner {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }

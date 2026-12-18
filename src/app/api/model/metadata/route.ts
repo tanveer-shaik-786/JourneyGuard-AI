@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  canProvisionOnnxModel,
   getFeatureSchema,
   isOnnxModelAvailable,
 } from "@/lib/model-runtime";
@@ -10,7 +11,7 @@ export async function GET() {
     const schema = getFeatureSchema();
     const payload: ModelMetadataResponse = {
       schema,
-      onnxAvailable: isOnnxModelAvailable(),
+      onnxAvailable: isOnnxModelAvailable() || canProvisionOnnxModel(),
       runtime: "onnxruntime-node (CPUExecutionProvider)",
       calibrationNotice:
         "Model trained exclusively on synthetic customer journey sessions; probability outputs are uncalibrated prototype indicators.",

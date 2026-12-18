@@ -386,3 +386,34 @@ select:focus-visible {
     animation: none !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body,
+  .app-shell {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .no-print,
+  aside,
+  nav,
+  .app-shell > div > header,
+  .app-shell > div > footer,
+  button {
+    display: none !important;
+  }
+
+  .app-shell > div {
+    margin-left: 0 !important;
+  }
+
+  .app-shell main {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}

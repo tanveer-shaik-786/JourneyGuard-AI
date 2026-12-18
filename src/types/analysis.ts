@@ -107,6 +107,9 @@ export interface AnalysisResult {
   processedRecords?: number;
   expectedRecords?: number;
   missingSessions?: string[];
+  failedSessionIds?: string[];
+  failedBatchesCount?: number;
+  totalBatchesCount?: number;
   summaryError?: string;
   mlModelVersion?: string;
   mlStatus?: "completed" | "failed";

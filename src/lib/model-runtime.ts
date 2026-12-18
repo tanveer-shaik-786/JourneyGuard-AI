@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import * as ort from "onnxruntime-node";
 import type { FeatureSchemaMetadata } from "@/types/model";
@@ -10,11 +12,37 @@ import { toFloat32FeatureMatrix } from "@/lib/feature-extraction";
 import { classifyRiskLevel } from "@/lib/risk";
 
 const MODELS_DIR = path.join(process.cwd(), "models");
-const ONNX_PATH = path.join(MODELS_DIR, "abandonment_model.onnx");
+const LOCAL_ONNX_PATH = path.join(MODELS_DIR, "abandonment_model.onnx");
+const TMP_MODELS_DIR = path.join(os.tmpdir(), "journeyguard-models");
+const TMP_ONNX_PATH = path.join(TMP_MODELS_DIR, "abandonment_model.onnx");
 const SCHEMA_PATH = path.join(MODELS_DIR, "feature_schema.json");
 
 let cachedSession: ort.InferenceSession | null = null;
+let sessionInitPromise: Promise<ort.InferenceSession> | null = null;
+let modelProvisionPromise: Promise<string> | null = null;
 let cachedSchema: FeatureSchemaMetadata | null = null;
+
+function computeFileSha256(filePath: string): string {
+  const hash = crypto.createHash("sha256");
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest("hex").toLowerCase();
+}
+
+function verifyFileChecksum(filePath: string, expectedSha256: string): boolean {
+  if (!expectedSha256) return true;
+  return computeFileSha256(filePath) === expectedSha256.trim().toLowerCase();
+}
+
+export function resolveExistingOnnxPath(): string | null {
+  if (fs.existsSync(LOCAL_ONNX_PATH)) return LOCAL_ONNX_PATH;
+  if (fs.existsSync(TMP_ONNX_PATH)) return TMP_ONNX_PATH;
+  return null;
+}
+
+export function canProvisionOnnxModel(): boolean {
+  const downloadUrl = (process.env.MODEL_DOWNLOAD_URL ?? "").trim();
+  return downloadUrl.length > 0 && fs.existsSync(SCHEMA_PATH);
+}
 
 export function getFeatureSchema(): FeatureSchemaMetadata {
   if (cachedSchema) return cachedSchema;
@@ -31,7 +59,112 @@ export function getFeatureSchema(): FeatureSchemaMetadata {
 }
 
 export function isOnnxModelAvailable(): boolean {
-  return fs.existsSync(ONNX_PATH) && fs.existsSync(SCHEMA_PATH);
+  return Boolean(resolveExistingOnnxPath()) && fs.existsSync(SCHEMA_PATH);
+}
+
+/**
+ * Ensures the ONNX model artifact is available on disk (local models/ or
+ * writable serverless /tmp directory), downloading and verifying SHA-256
+ * from MODEL_DOWNLOAD_URL when running on ephemeral serverless filesystems.
+ */
+export async function ensureOnnxModelPath(): Promise<string> {
+  const expectedSha256 = (process.env.MODEL_SHA256 ?? "").trim();
+  const existingPath = resolveExistingOnnxPath();
+
+  if (existingPath) {
+    if (verifyFileChecksum(existingPath, expectedSha256)) {
+      return existingPath;
+    }
+    if (existingPath === TMP_ONNX_PATH) {
+      fs.rmSync(TMP_ONNX_PATH, { force: true });
+    } else {
+      throw new Error(
+        "Local models/abandonment_model.onnx failed MODEL_SHA256 verification."
+      );
+    }
+  }
+
+  const downloadUrl = (process.env.MODEL_DOWNLOAD_URL ?? "").trim();
+  if (!downloadUrl) {
+    throw new Error(
+      "ONNX model file models/abandonment_model.onnx is missing and MODEL_DOWNLOAD_URL is not configured."
+    );
+  }
+
+  if (!modelProvisionPromise) {
+    modelProvisionPromise = (async () => {
+      const parsedUrl = new URL(downloadUrl);
+      if (
+        parsedUrl.protocol !== "https:" &&
+        parsedUrl.hostname !== "localhost"
+      ) {
+        throw new Error("MODEL_DOWNLOAD_URL must use HTTPS in production.");
+      }
+
+      fs.mkdirSync(TMP_MODELS_DIR, { recursive: true });
+      const tempDownloadPath = path.join(
+        TMP_MODELS_DIR,
+        `abandonment_model.onnx.${Date.now()}.tmp`
+      );
+
+      const headers: Record<string, string> = {};
+      const token = (process.env.MODEL_DOWNLOAD_TOKEN ?? "").trim();
+      if (token) {
+        headers.Authorization = token.startsWith("Bearer ")
+          ? token
+          : `Bearer ${token}`;
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30_000);
+
+      try {
+        const response = await fetch(downloadUrl, {
+          method: "GET",
+          headers,
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to download ONNX model (HTTP ${response.status}).`
+          );
+        }
+
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (buffer.byteLength < 1024) {
+          throw new Error(
+            "Downloaded ONNX artifact is invalid (< 1 KB)."
+          );
+        }
+
+        fs.writeFileSync(tempDownloadPath, buffer);
+
+        if (
+          expectedSha256 &&
+          !verifyFileChecksum(tempDownloadPath, expectedSha256)
+        ) {
+          fs.rmSync(tempDownloadPath, { force: true });
+          throw new Error(
+            "Downloaded ONNX model failed MODEL_SHA256 integrity verification."
+          );
+        }
+
+        fs.renameSync(tempDownloadPath, TMP_ONNX_PATH);
+        return TMP_ONNX_PATH;
+      } finally {
+        clearTimeout(timeout);
+        if (fs.existsSync(tempDownloadPath)) {
+          fs.rmSync(tempDownloadPath, { force: true });
+        }
+      }
+    })().catch((err) => {
+      modelProvisionPromise = null;
+      throw err;
+    });
+  }
+
+  return modelProvisionPromise;
 }
 
 export async function getInferenceSession(): Promise<{
@@ -44,17 +177,25 @@ export async function getInferenceSession(): Promise<{
     return { session: cachedSession, schema };
   }
 
-  if (!fs.existsSync(ONNX_PATH)) {
-    throw new Error(
-      "ONNX model file models/abandonment_model.onnx is missing. Run ml/export_model.py first."
-    );
+  if (!sessionInitPromise) {
+    sessionInitPromise = ensureOnnxModelPath()
+      .then((onnxPath) =>
+        ort.InferenceSession.create(onnxPath, {
+          executionProviders: ["cpu"],
+        })
+      )
+      .then((session) => {
+        cachedSession = session;
+        return session;
+      })
+      .catch((err) => {
+        sessionInitPromise = null;
+        throw err;
+      });
   }
 
-  cachedSession = await ort.InferenceSession.create(ONNX_PATH, {
-    executionProviders: ["cpu"],
-  });
-
-  return { session: cachedSession, schema };
+  const session = await sessionInitPromise;
+  return { session, schema };
 }
 
 export async function runOnnxPredictions(

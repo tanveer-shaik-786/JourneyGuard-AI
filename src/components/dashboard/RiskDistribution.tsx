@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   PieChart,
   Pie,
@@ -14,7 +15,7 @@ interface RiskDistributionProps {
   data: RiskData[];
 }
 
-export default function RiskDistribution({
+function RiskDistribution({
   data,
 }: RiskDistributionProps) {
   const total = data.reduce((sum, item) => sum + item.value, 0);
@@ -100,3 +101,5 @@ export default function RiskDistribution({
     </section>
   );
 }
+
+export default memo(RiskDistribution);

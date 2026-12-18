@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 import {
+  canProvisionOnnxModel,
   isOnnxModelAvailable,
   runOnnxPredictions,
 } from "@/lib/model-runtime";
 import { predictRequestSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
-  if (!isOnnxModelAvailable()) {
+  if (!isOnnxModelAvailable() && !canProvisionOnnxModel()) {
     return NextResponse.json(
       {
         error:
-          "ONNX abandonment model is not available on the server. Ensure models/abandonment_model.onnx and models/feature_schema.json exist.",
+          "ONNX abandonment model is not available on the server. Provide MODEL_DOWNLOAD_URL (with MODEL_SHA256) in environment variables or run ml/export_model.py locally.",
         code: "MODEL_MISSING",
       },
       { status: 503 }

@@ -1,0 +1,4 @@
+.floatingRoot {
+  position: relative;
+  z-index: 60;
+}

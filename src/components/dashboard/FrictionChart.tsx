@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   BarChart,
   Bar,
@@ -9,14 +10,18 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
-import type { FrictionPoint } from "@/types/analysis";
+import type { AnalysisResult, FrictionPoint } from "@/types/analysis";
 
 interface FrictionChartProps {
   data: FrictionPoint[];
+  geminiStatus?: AnalysisResult["geminiStatus"];
+  geminiError?: string;
 }
 
-export default function FrictionChart({
+function FrictionChart({
   data,
+  geminiStatus,
+  geminiError,
 }: FrictionChartProps) {
   return (
     <section className="surface-card min-w-0 p-5">
@@ -30,8 +35,22 @@ export default function FrictionChart({
       </div>
 
       {data.length === 0 ? (
-        <div className="text-muted flex h-[260px] items-center justify-center text-xs">
-          No major friction categories detected in the analyzed sessions.
+        <div className="text-muted flex h-[260px] flex-col items-center justify-center gap-1.5 px-4 text-center text-xs">
+          {geminiStatus === "unavailable" ? (
+            <>
+              <p className="font-medium text-amber-600 dark:text-amber-400">
+                Friction analysis unavailable. ML predictions completed
+                successfully, but Gemini analysis could not be completed.
+              </p>
+              {geminiError && (
+                <p className="max-w-md opacity-90">{geminiError}</p>
+              )}
+            </>
+          ) : (
+            <p>
+              No major friction categories detected in the analyzed sessions.
+            </p>
+          )}
         </div>
       ) : (
         <div className="mt-4 h-[270px]">
@@ -108,3 +127,5 @@ export default function FrictionChart({
     </section>
   );
 }
+
+export default memo(FrictionChart);

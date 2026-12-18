@@ -19,7 +19,10 @@ import type {
   CustomerJourneyRecord,
   DatasetMetadata,
 } from "@/types/dataset";
-import { analyzeDataset } from "@/services/analysis.service";
+import {
+  analyzeDataset,
+  retryFailedGeminiBatches,
+} from "@/services/analysis.service";
 import {
   saveAnalysisSnapshot,
   type AnalysisHistoryEntry,
@@ -38,6 +41,16 @@ const INITIAL_PROGRESS: AnalysisProgressState = {
   unexpectedSessions: [],
 };
 
+function buildDatasetFingerprint(
+  records: CustomerJourneyRecord[],
+  isDemoData: boolean
+): string {
+  const first = records[0]?.session_id ?? "";
+  const last = records[records.length - 1]?.session_id ?? "";
+  const cartSum = records.reduce((sum, r) => sum + (r.cart_value ?? 0), 0);
+  return `${records.length}:${first}:${last}:${Math.round(cartSum)}:${isDemoData ? 1 : 0}`;
+}
+
 export interface AnalysisContextValue {
   status: AnalysisStatus;
   phaseLabel: string;
@@ -46,11 +59,14 @@ export interface AnalysisContextValue {
   error: string | null;
   health: HealthStatus | null;
   activeHistoryId: string | null;
+  canRetryFailedBatches: boolean;
   startAnalysis: (
     records: CustomerJourneyRecord[],
     isDemoData?: boolean,
-    datasetMeta?: DatasetMetadata | null
+    datasetMeta?: DatasetMetadata | null,
+    forceRerun?: boolean
   ) => Promise<void>;
+  retryFailedBatches: () => Promise<void>;
   cancelAnalysis: () => void;
   resetAnalysis: () => void;
   loadHistoryEntry: (entry: AnalysisHistoryEntry) => void;
@@ -79,15 +95,23 @@ export function AnalysisProvider({
   const [activeHistoryId, setActiveHistoryId] = useState<
     string | null
   >(null);
+  const [hasRecoverableRecords, setHasRecoverableRecords] =
+    useState(false);
 
-  const abortControllerRef = useRef<AbortController | null>(
-    null
-  );
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const lastRecordsRef = useRef<CustomerJourneyRecord[]>([]);
+  const lastMetaRef = useRef<{
+    isDemoData: boolean;
+    datasetMeta?: DatasetMetadata | null;
+  }>({ isDemoData: false, datasetMeta: null });
+  const sessionCacheRef = useRef<
+    Map<string, { result: AnalysisResult; historyId: string | null }>
+  >(new Map());
 
   const refreshHealth =
     useCallback(async (): Promise<HealthStatus | null> => {
       try {
-        const response = await fetch("/api/health");
+        const response = await fetch("/api/health?refresh=1");
         if (!response.ok) return null;
         const data = (await response.json()) as HealthStatus;
         setHealth(data);
@@ -100,7 +124,7 @@ export function AnalysisProvider({
   useEffect(() => {
     let active = true;
 
-    fetch("/api/health")
+    fetch("/api/health?verify=1")
       .then((response) =>
         response.ok ? (response.json() as Promise<HealthStatus>) : null
       )
@@ -131,6 +155,8 @@ export function AnalysisProvider({
   const resetAnalysis = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    lastRecordsRef.current = [];
+    setHasRecoverableRecords(false);
     setStatus("idle");
     setPhaseLabel("Idle");
     setProgress(INITIAL_PROGRESS);
@@ -143,6 +169,8 @@ export function AnalysisProvider({
     (entry: AnalysisHistoryEntry) => {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      lastRecordsRef.current = [];
+      setHasRecoverableRecords(false);
       setResult(entry.analysis);
       setError(null);
       setActiveHistoryId(entry.id);
@@ -154,13 +182,72 @@ export function AnalysisProvider({
     []
   );
 
+  const persistSnapshot = useCallback(
+    (
+      nextResult: AnalysisResult,
+      isDemoData: boolean,
+      datasetMeta?: DatasetMetadata | null
+    ) => {
+      const snapshotId = `run-${Date.now()}`;
+      const historyEntry: AnalysisHistoryEntry = {
+        id: snapshotId,
+        createdAt: new Date().toISOString(),
+        datasetName:
+          datasetMeta?.fileName ?? "customer_journey_dataset.csv",
+        datasetSource: datasetMeta?.source ?? "csv",
+        isDemonstrationData: isDemoData,
+        sessionCount: nextResult.totalCustomers,
+        uniqueCustomers:
+          nextResult.uniqueCustomers ?? nextResult.totalCustomers,
+        averageRisk: nextResult.averageRisk,
+        highRiskCustomers: nextResult.highRiskCustomers,
+        mlModelVersion: nextResult.mlModelVersion ?? "rf-v1.0.0-onnx",
+        mlStatus: nextResult.mlStatus ?? "completed",
+        geminiStatus: nextResult.geminiStatus ?? "completed",
+        analysis: nextResult,
+      };
+
+      void saveAnalysisSnapshot(historyEntry)
+        .then(() => {
+          setActiveHistoryId(snapshotId);
+        })
+        .catch(() => {
+          // IndexedDB unavailable in private browsing or restricted contexts
+        });
+
+      return snapshotId;
+    },
+    []
+  );
+
   const startAnalysis = useCallback(
     async (
       records: CustomerJourneyRecord[],
       isDemoData: boolean = false,
-      datasetMeta?: DatasetMetadata | null
+      datasetMeta?: DatasetMetadata | null,
+      forceRerun: boolean = false
     ) => {
       if (!records.length) return;
+
+      lastRecordsRef.current = records;
+      lastMetaRef.current = { isDemoData, datasetMeta };
+      setHasRecoverableRecords(true);
+
+      const fingerprint = buildDatasetFingerprint(records, isDemoData);
+      const cached = sessionCacheRef.current.get(fingerprint);
+      if (
+        !forceRerun &&
+        cached &&
+        cached.result.geminiStatus === "completed" &&
+        !cached.result.isIncomplete
+      ) {
+        setResult(cached.result);
+        setError(null);
+        setActiveHistoryId(cached.historyId);
+        setStatus("completed");
+        setPhaseLabel("Restored from session cache");
+        return;
+      }
 
       abortControllerRef.current?.abort();
       const controller = new AbortController();
@@ -210,35 +297,17 @@ export function AnalysisProvider({
         setStatus(
           nextResult.isIncomplete ? "incomplete" : "completed"
         );
-        setPhaseLabel("Completed");
+        setPhaseLabel(
+          nextResult.isIncomplete ? "Completed (partial AI)" : "Completed"
+        );
 
-        const snapshotId = `run-${Date.now()}`;
-        const historyEntry: AnalysisHistoryEntry = {
-          id: snapshotId,
-          createdAt: new Date().toISOString(),
-          datasetName:
-            datasetMeta?.fileName ?? "customer_journey_dataset.csv",
-          datasetSource: datasetMeta?.source ?? "csv",
-          isDemonstrationData: isDemoData,
-          sessionCount: nextResult.totalCustomers,
-          uniqueCustomers:
-            nextResult.uniqueCustomers ?? nextResult.totalCustomers,
-          averageRisk: nextResult.averageRisk,
-          highRiskCustomers: nextResult.highRiskCustomers,
-          mlModelVersion:
-            nextResult.mlModelVersion ?? "rf-v1.0.0-onnx",
-          mlStatus: nextResult.mlStatus ?? "completed",
-          geminiStatus: nextResult.geminiStatus ?? "completed",
-          analysis: nextResult,
-        };
-
-        void saveAnalysisSnapshot(historyEntry)
-          .then(() => {
-            setActiveHistoryId(snapshotId);
-          })
-          .catch(() => {
-            // IndexedDB unavailable in private browsing or restricted contexts
+        const snapshotId = persistSnapshot(nextResult, isDemoData, datasetMeta);
+        if (nextResult.geminiStatus === "completed" && !nextResult.isIncomplete) {
+          sessionCacheRef.current.set(fingerprint, {
+            result: nextResult,
+            historyId: snapshotId,
           });
+        }
       } catch (err) {
         if (abortControllerRef.current !== controller) return;
 
@@ -267,7 +336,101 @@ export function AnalysisProvider({
         }
       }
     },
-    [health, refreshHealth]
+    [health, persistSnapshot, refreshHealth]
+  );
+
+  const retryFailedBatches = useCallback(async () => {
+    const existing = result;
+    const records = lastRecordsRef.current;
+    if (!existing || !records.length) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    setError(null);
+    setStatus("analyzing");
+    setPhaseLabel("Retrying failed Gemini AI batches (preserving ML predictions)...");
+
+    const currentHealth = health ?? (await refreshHealth());
+    const batchSize = currentHealth?.batchSize ?? 20;
+    const { isDemoData, datasetMeta } = lastMetaRef.current;
+
+    try {
+      const recoveredResult = await retryFailedGeminiBatches(
+        records,
+        existing,
+        {
+          batchSize,
+          isDemoData,
+          signal: controller.signal,
+          onProgress: (nextProgress) => {
+            if (abortControllerRef.current === controller) {
+              setProgress(nextProgress);
+            }
+          },
+          onStatusChange: (phase) => {
+            if (abortControllerRef.current !== controller) return;
+            if (phase === "summarizing") {
+              setStatus("summarizing");
+              setPhaseLabel("Regenerating Gemini executive summary...");
+            }
+          },
+        }
+      );
+
+      if (abortControllerRef.current !== controller) return;
+
+      setResult(recoveredResult);
+      setStatus(
+        recoveredResult.isIncomplete ? "incomplete" : "completed"
+      );
+      setPhaseLabel(
+        recoveredResult.isIncomplete
+          ? "Completed (partial AI)"
+          : "Recovered & Completed"
+      );
+
+      const snapshotId = persistSnapshot(
+        recoveredResult,
+        isDemoData,
+        datasetMeta
+      );
+      if (
+        recoveredResult.geminiStatus === "completed" &&
+        !recoveredResult.isIncomplete
+      ) {
+        const fingerprint = buildDatasetFingerprint(records, isDemoData);
+        sessionCacheRef.current.set(fingerprint, {
+          result: recoveredResult,
+          historyId: snapshotId,
+        });
+      }
+    } catch (err) {
+      if (abortControllerRef.current !== controller) return;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setStatus(existing.isIncomplete ? "incomplete" : "completed");
+        setPhaseLabel("Retry cancelled");
+        return;
+      }
+      setStatus(existing.isIncomplete ? "incomplete" : "completed");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to retry incomplete Gemini batches."
+      );
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  }, [health, persistSnapshot, refreshHealth, result]);
+
+  const canRetryFailedBatches = Boolean(
+    result &&
+      (result.geminiStatus === "partial" ||
+        result.geminiStatus === "unavailable") &&
+      hasRecoverableRecords
   );
 
   const value = useMemo<AnalysisContextValue>(
@@ -279,7 +442,9 @@ export function AnalysisProvider({
       error,
       health,
       activeHistoryId,
+      canRetryFailedBatches,
       startAnalysis,
+      retryFailedBatches,
       cancelAnalysis,
       resetAnalysis,
       loadHistoryEntry,
@@ -293,7 +458,9 @@ export function AnalysisProvider({
       error,
       health,
       activeHistoryId,
+      canRetryFailedBatches,
       startAnalysis,
+      retryFailedBatches,
       cancelAnalysis,
       resetAnalysis,
       loadHistoryEntry,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, memo } from "react";
 import {
   Search,
   ChevronLeft,
@@ -25,7 +25,7 @@ const PAGE_SIZE = 8;
 
 type RiskSortOrder = "default" | "desc" | "asc";
 
-export default function CustomerTable({
+function CustomerTable({
   customers,
   onSelectCustomer,
 }: CustomerTableProps) {
@@ -323,3 +323,5 @@ export default function CustomerTable({
     </section>
   );
 }
+
+export default memo(CustomerTable);

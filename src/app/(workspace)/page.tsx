@@ -10,7 +10,12 @@ import FrictionChart from "@/components/dashboard/FrictionChart";
 import styles from "./page.module.css";
 
 export default function OverviewPage() {
-  const { result: analysis } = useAnalysis();
+  const {
+    result: analysis,
+    canRetryFailedBatches,
+    retryFailedBatches,
+    status,
+  } = useAnalysis();
   const { statistics: recoveryStats } = useRecovery();
 
   if (!analysis) {
@@ -45,9 +50,21 @@ export default function OverviewPage() {
     <div className={styles.wrapper}>
       {analysis.geminiStatus && analysis.geminiStatus !== "completed" && (
         <div className={styles.noticeBanner}>
-          ML predictions completed ({analysis.mlModelVersion ?? "ONNX"}),
-          but Gemini AI explanations are {analysis.geminiStatus}.{" "}
-          {analysis.geminiError ?? ""}
+          <span>
+            ML predictions completed ({analysis.mlModelVersion ?? "ONNX"}),
+            but Gemini AI explanations are {analysis.geminiStatus}.{" "}
+            {analysis.geminiError ?? ""}
+          </span>
+          {canRetryFailedBatches && (
+            <button
+              type="button"
+              className="btn-secondary ml-3"
+              disabled={status === "analyzing" || status === "summarizing"}
+              onClick={() => void retryFailedBatches()}
+            >
+              Retry Failed Batches
+            </button>
+          )}
         </div>
       )}
 
@@ -80,7 +97,11 @@ export default function OverviewPage() {
 
       <div className="dashboard-grid">
         <RiskDistribution data={analysis.riskDistribution} />
-        <FrictionChart data={analysis.frictionPoints} />
+        <FrictionChart
+          data={analysis.frictionPoints}
+          geminiStatus={analysis.geminiStatus}
+          geminiError={analysis.geminiError}
+        />
       </div>
 
       <div className={styles.quickLinksGrid}>

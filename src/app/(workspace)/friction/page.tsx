@@ -31,9 +31,17 @@ export default function FrictionPage() {
 
   return (
     <div className={styles.wrapper}>
-      <FrictionChart data={analysis.frictionPoints} />
+      <FrictionChart
+        data={analysis.frictionPoints}
+        geminiStatus={analysis.geminiStatus}
+        geminiError={analysis.geminiError}
+      />
 
-      <FrictionBreakdown items={analysis.frictionBreakdown ?? []} />
+      <FrictionBreakdown
+        items={analysis.frictionBreakdown ?? []}
+        geminiStatus={analysis.geminiStatus}
+        geminiError={analysis.geminiError}
+      />
 
       <RiskSegmentation
         segmentation={analysis.riskSegmentation ?? []}

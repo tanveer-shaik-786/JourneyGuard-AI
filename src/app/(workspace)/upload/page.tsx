@@ -19,7 +19,9 @@ export default function UploadPage() {
     progress,
     result,
     error,
+    canRetryFailedBatches,
     startAnalysis,
+    retryFailedBatches,
     cancelAnalysis,
     resetAnalysis,
   } = useAnalysis();
@@ -87,6 +89,15 @@ export default function UploadPage() {
           </div>
 
           <div className={styles.actions}>
+            {canRetryFailedBatches && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void retryFailedBatches()}
+              >
+                Retry Failed Batches
+              </button>
+            )}
             <Link href="/" className="btn-secondary">
               Overview Dashboard
             </Link>

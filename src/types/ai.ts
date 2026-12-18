@@ -103,8 +103,18 @@ export interface AnalysisProgressState {
 
 export interface HealthStatus {
   status: "ok" | "degraded";
+  serverOnline: boolean;
+  apiKeyConfigured: boolean;
+  modelConfigured: boolean;
+  geminiVerified: boolean;
   geminiConfigured: boolean;
+  geminiCached?: boolean;
+  mlModelAvailable: boolean;
+  mlProvisioningConfigured?: boolean;
+  mlModelVersion?: string;
   model: string;
   batchSize: number;
   message: string;
+  geminiError?: string;
+  lastCheckedAt: string;
 }

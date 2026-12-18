@@ -15,18 +15,46 @@ export function createBatches<T>(
 export interface RetryOptions {
   maxRetries?: number;
   baseDelayMs?: number;
+  maxDelayMs?: number;
   signal?: AbortSignal;
   isRetryable?: (error: unknown) => boolean;
 }
 
+export const RETRYABLE_HTTP_STATUSES = new Set([
+  408, 429, 500, 502, 503, 504,
+]);
+
 export class RetryableRequestError extends Error {
   readonly status: number;
+  readonly retryAfterMs?: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, retryAfterMs?: number) {
     super(message);
     this.name = "RetryableRequestError";
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+export function parseRetryAfterHeader(
+  headerValue: string | null | undefined
+): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return undefined;
+
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(60_000, Math.round(seconds * 1000));
+  }
+
+  const parsedDate = Date.parse(trimmed);
+  if (Number.isFinite(parsedDate)) {
+    const diff = parsedDate - Date.now();
+    return diff > 0 ? Math.min(60_000, diff) : undefined;
+  }
+
+  return undefined;
 }
 
 function defaultIsRetryable(error: unknown): boolean {
@@ -35,11 +63,7 @@ function defaultIsRetryable(error: unknown): boolean {
   }
 
   if (error instanceof RetryableRequestError) {
-    return (
-      error.status === 429 ||
-      error.status === 408 ||
-      error.status >= 500
-    );
+    return RETRYABLE_HTTP_STATUSES.has(error.status);
   }
 
   return true;
@@ -74,8 +98,9 @@ export async function withRetry<T>(
   options: RetryOptions = {}
 ): Promise<T> {
   const {
-    maxRetries = 2,
+    maxRetries = 3,
     baseDelayMs = 1000,
+    maxDelayMs = 15_000,
     signal,
     isRetryable = defaultIsRetryable,
   } = options;
@@ -96,8 +121,22 @@ export async function withRetry<T>(
         throw error;
       }
 
-      const jitter = Math.floor(Math.random() * 250);
-      const delayMs = baseDelayMs * Math.pow(2, attempt) + jitter;
+      const jitter = Math.floor(Math.random() * 350);
+      const exponential = Math.min(
+        maxDelayMs,
+        baseDelayMs * Math.pow(2, attempt) + jitter
+      );
+      const retryAfter =
+        error instanceof RetryableRequestError &&
+        typeof error.retryAfterMs === "number"
+          ? Math.min(60_000, error.retryAfterMs + jitter)
+          : undefined;
+
+      const delayMs =
+        retryAfter !== undefined
+          ? Math.max(retryAfter, exponential)
+          : exponential;
+
       await waitWithAbort(delayMs, signal);
     }
   }
