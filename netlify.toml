@@ -9,6 +9,7 @@
   node_bundler = "nft"
   external_node_modules = ["onnxruntime-node"]
   included_files = [
+    "node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1",
     "models/feature_schema.json",
     "models/feature_importance.json",
     "models/model_metrics.json"

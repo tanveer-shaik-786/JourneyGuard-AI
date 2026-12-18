@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import * as ort from "onnxruntime-node";
+import type * as OrtModule from "onnxruntime-node";
 import type { FeatureSchemaMetadata } from "@/types/model";
 import type {
   MLPredictionInput,
@@ -17,8 +17,26 @@ const TMP_MODELS_DIR = path.join(os.tmpdir(), "journeyguard-models");
 const TMP_ONNX_PATH = path.join(TMP_MODELS_DIR, "abandonment_model.onnx");
 const SCHEMA_PATH = path.join(MODELS_DIR, "feature_schema.json");
 
-let cachedSession: ort.InferenceSession | null = null;
-let sessionInitPromise: Promise<ort.InferenceSession> | null = null;
+type Ort = typeof OrtModule;
+
+let cachedSession: OrtModule.InferenceSession | null = null;
+let sessionInitPromise: Promise<OrtModule.InferenceSession> | null = null;
+let ortPromise: Promise<Ort> | null = null;
+
+// Load the native ONNX runtime lazily so that routes which only read model
+// metadata (health, chat, metrics) keep working even if the native library
+// cannot be loaded in the current serverless environment.
+function loadOrt(): Promise<Ort> {
+  if (!ortPromise) {
+    ortPromise = import("onnxruntime-node")
+      .then((mod) => ((mod as { default?: Ort }).default ?? mod) as Ort)
+      .catch((err) => {
+        ortPromise = null;
+        throw err;
+      });
+  }
+  return ortPromise;
+}
 let modelProvisionPromise: Promise<string> | null = null;
 let cachedSchema: FeatureSchemaMetadata | null = null;
 
@@ -168,7 +186,7 @@ export async function ensureOnnxModelPath(): Promise<string> {
 }
 
 export async function getInferenceSession(): Promise<{
-  session: ort.InferenceSession;
+  session: OrtModule.InferenceSession;
   schema: FeatureSchemaMetadata;
 }> {
   const schema = getFeatureSchema();
@@ -178,8 +196,8 @@ export async function getInferenceSession(): Promise<{
   }
 
   if (!sessionInitPromise) {
-    sessionInitPromise = ensureOnnxModelPath()
-      .then((onnxPath) =>
+    sessionInitPromise = Promise.all([ensureOnnxModelPath(), loadOrt()])
+      .then(([onnxPath, ort]) =>
         ort.InferenceSession.create(onnxPath, {
           executionProviders: ["cpu"],
         })
@@ -205,6 +223,7 @@ export async function runOnnxPredictions(
   modelVersion: string;
 }> {
   const { session, schema } = await getInferenceSession();
+  const ort = await loadOrt();
   const featureMatrix = toFloat32FeatureMatrix(
     inputs,
     schema.featureOrder
